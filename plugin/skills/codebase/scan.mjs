@@ -3,14 +3,16 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   analyzeRepository,
-  ensureConfig,
   saveKnowledgeGraph,
   saveMeta,
+  updateConfig,
 } from "../../packages/core/dist/index.js";
 
 function parseArgs(argv) {
   let targetPath = ".";
   const excludes = [];
+  let language;
+  let autoUpdate;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -22,16 +24,22 @@ function parseArgs(argv) {
           excludes.push(trimmed);
         }
       }
+    } else if (arg === "--language" && i + 1 < argv.length) {
+      language = argv[++i];
+    } else if (arg === "--auto-update") {
+      autoUpdate = true;
+    } else if (arg === "--no-auto-update") {
+      autoUpdate = false;
     } else if (!arg.startsWith("-")) {
       targetPath = arg;
     }
   }
 
-  return { targetPath, excludes };
+  return { targetPath, excludes, language, autoUpdate };
 }
 
 export async function runScanCli(argv) {
-  const { targetPath, excludes } = parseArgs(argv);
+  const { targetPath, excludes, language, autoUpdate } = parseArgs(argv);
   const resolvedTarget = path.resolve(targetPath);
 
   if (!fs.existsSync(resolvedTarget) || !fs.statSync(resolvedTarget).isDirectory()) {
@@ -54,7 +62,10 @@ export async function runScanCli(argv) {
     gitCommitHash: graph.project.gitCommitHash,
     fileCount,
   });
-  ensureConfig(resolvedTarget);
+  const configUpdates = {};
+  if (language !== undefined) configUpdates.outputLanguage = language;
+  if (autoUpdate !== undefined) configUpdates.autoUpdate = autoUpdate;
+  updateConfig(resolvedTarget, configUpdates);
 
   return { graph, graphPath, diagnostics };
 }

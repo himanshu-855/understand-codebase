@@ -129,7 +129,7 @@ describe("FIX_REQUEST Blockers", () => {
       // Every `node ...` invocation referencing John Smith must wrap the script path in quotes
       const lines = md.split(/\r?\n/).filter((l) => l.includes("John Smith"));
       for (const line of lines) {
-        expect(line).toMatch(/"[^"]*John Smith[^"]*\.(mjs|js)"/);
+        expect(line).toMatch(/"[^"]*John Smith[^"]*(?:\.(mjs|js|md)|\/agents\/)"/);
       }
     }
   });

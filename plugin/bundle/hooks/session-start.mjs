@@ -38610,18 +38610,38 @@ function readStdinJson() {
   }
 }
 function runSessionStartHook(payload = {}, fallbackDir = ".") {
-  const targetDir = path6.resolve(payload?.cwd ?? fallbackDir);
+  const targetDir = path6.resolve(
+    payload?.cwd ?? payload?.workspacePaths?.[0] ?? fallbackDir
+  );
   return checkGraphStaleness(targetDir);
 }
 var isMain = process.argv[1] !== void 0 && import.meta.url === pathToFileURL(path6.resolve(process.argv[1])).href;
 if (isMain) {
+  const args2 = process.argv.slice(2);
+  let host = "default";
+  let fallbackDir = ".";
+  for (let i2 = 0; i2 < args2.length; i2++) {
+    if (args2[i2] === "--host" && args2[i2 + 1]) {
+      host = args2[++i2];
+    } else if (!args2[i2].startsWith("-")) {
+      fallbackDir = args2[i2];
+    }
+  }
   const payload = readStdinJson();
-  const fallbackDir = process.argv[2] ?? ".";
   const report = runSessionStartHook(payload, fallbackDir);
-  if (report.stale) {
-    console.log(
-      `[understand-codebase] Warning: knowledge graph is stale (${report.reason ?? "changes detected"}). Run /codebase to update.`
-    );
+  const warningMsg = `[understand-codebase] Warning: knowledge graph is stale (${report.reason ?? "changes detected"}). Run /codebase to update.`;
+  if (host === "antigravity") {
+    if (report.stale) {
+      console.log(
+        JSON.stringify({
+          injectSteps: [{ systemMessage: { systemMessage: warningMsg } }]
+        })
+      );
+    } else {
+      console.log("{}");
+    }
+  } else if (report.stale) {
+    console.log(warningMsg);
   }
 }
 export {

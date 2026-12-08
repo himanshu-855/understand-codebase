@@ -63,6 +63,17 @@ try {
     if (Test-Path $mcpFile) {
       & node -e "const fs=require('fs'),p=process.argv[1],k=process.argv[2];try{const j=JSON.parse(fs.readFileSync(p,'utf8'));if(j[k]&&j[k]['understand-codebase']){delete j[k]['understand-codebase'];fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');}}catch{}" $mcpFile $cfg[3]
     }
+    if ($Target -eq "antigravity") {
+      $hooksFile = Join-Path $baseDir ".gemini\config\hooks.json"
+      if (Test-Path $hooksFile) {
+        & node -e "const fs=require('fs'),p=process.argv[1];try{const j=JSON.parse(fs.readFileSync(p,'utf8'));if(j['understand-codebase']){delete j['understand-codebase'];fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');}}catch{}" $hooksFile
+      }
+    } elseif ($Target -eq "claude-code") {
+      $settingsFile = Join-Path $baseDir ".claude\settings.json"
+      if (Test-Path $settingsFile) {
+        & node -e "const fs=require('fs'),p=process.argv[1];try{const j=JSON.parse(fs.readFileSync(p,'utf8'));const f=(a)=>Array.isArray(a)?a.filter(g=>!Array.isArray(g?.hooks)||!g.hooks.some(h=>typeof h?.command==='string'&&h.command.includes('understand-codebase/hooks/'))):[];if(j.hooks){j.hooks.SessionStart=f(j.hooks.SessionStart);j.hooks.PostToolUse=f(j.hooks.PostToolUse);fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');}}catch{}" $settingsFile
+      }
+    }
     Write-Host "[understand-codebase] uninstall complete for target '$Target'." -ForegroundColor Green
     return
   }

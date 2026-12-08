@@ -65,3 +65,17 @@ export function ensureConfig(
   }
   return targetPath;
 }
+
+export function updateConfig(
+  rootDir: string,
+  updates: Partial<ConfigInfo> = {}
+): ConfigInfo {
+  const targetPath = path.join(getUcDir(rootDir), "config.json");
+  const existing = readJsonIfExists<Partial<ConfigInfo>>(targetPath) ?? {};
+  const merged = ConfigInfoSchema.parse({
+    autoUpdate: updates.autoUpdate ?? existing.autoUpdate ?? false,
+    outputLanguage: updates.outputLanguage ?? existing.outputLanguage ?? "en",
+  });
+  writeJsonAtomic(targetPath, merged);
+  return merged;
+}

@@ -30136,6 +30136,13 @@ function writeJsonAtomic(filePath, data) {
     throw error62;
   }
 }
+function readJsonIfExists(filePath) {
+  if (!fs4.existsSync(filePath)) {
+    return null;
+  }
+  const raw = fs4.readFileSync(filePath, "utf8");
+  return JSON.parse(raw);
+}
 function saveKnowledgeGraph(rootDir, graph) {
   const validated = validateKnowledgeGraph(graph);
   const targetPath = path3.join(getUcDir(rootDir), "knowledge-graph.json");
@@ -30148,16 +30155,15 @@ function saveMeta(rootDir, meta3) {
   writeJsonAtomic(targetPath, validated);
   return targetPath;
 }
-function ensureConfig(rootDir, defaults = {}) {
+function updateConfig(rootDir, updates = {}) {
   const targetPath = path3.join(getUcDir(rootDir), "config.json");
-  if (!fs4.existsSync(targetPath)) {
-    const config2 = ConfigInfoSchema.parse({
-      autoUpdate: defaults.autoUpdate ?? false,
-      outputLanguage: defaults.outputLanguage ?? "en"
-    });
-    writeJsonAtomic(targetPath, config2);
-  }
-  return targetPath;
+  const existing = readJsonIfExists(targetPath) ?? {};
+  const merged = ConfigInfoSchema.parse({
+    autoUpdate: updates.autoUpdate ?? existing.autoUpdate ?? false,
+    outputLanguage: updates.outputLanguage ?? existing.outputLanguage ?? "en"
+  });
+  writeJsonAtomic(targetPath, merged);
+  return merged;
 }
 
 // plugin/packages/core/dist/parsers/registry.js
@@ -39907,6 +39913,8 @@ var import_yaml2 = __toESM(require_dist(), 1);
 function parseArgs(argv) {
   let targetPath = ".";
   const excludes = [];
+  let language;
+  let autoUpdate;
   for (let i2 = 0; i2 < argv.length; i2++) {
     const arg = argv[i2];
     if (arg === "--exclude" && i2 + 1 < argv.length) {
@@ -39917,14 +39925,20 @@ function parseArgs(argv) {
           excludes.push(trimmed);
         }
       }
+    } else if (arg === "--language" && i2 + 1 < argv.length) {
+      language = argv[++i2];
+    } else if (arg === "--auto-update") {
+      autoUpdate = true;
+    } else if (arg === "--no-auto-update") {
+      autoUpdate = false;
     } else if (!arg.startsWith("-")) {
       targetPath = arg;
     }
   }
-  return { targetPath, excludes };
+  return { targetPath, excludes, language, autoUpdate };
 }
 async function runScanCli(argv) {
-  const { targetPath, excludes } = parseArgs(argv);
+  const { targetPath, excludes, language, autoUpdate } = parseArgs(argv);
   const resolvedTarget = path9.resolve(targetPath);
   if (!fs10.existsSync(resolvedTarget) || !fs10.statSync(resolvedTarget).isDirectory()) {
     throw new Error(`Target path is not an existing directory: ${resolvedTarget}`);
@@ -39942,7 +39956,10 @@ async function runScanCli(argv) {
     gitCommitHash: graph.project.gitCommitHash,
     fileCount
   });
-  ensureConfig(resolvedTarget);
+  const configUpdates = {};
+  if (language !== void 0) configUpdates.outputLanguage = language;
+  if (autoUpdate !== void 0) configUpdates.autoUpdate = autoUpdate;
+  updateConfig(resolvedTarget, configUpdates);
   return { graph, graphPath, diagnostics };
 }
 var isMain = process.argv[1] !== void 0 && import.meta.url === pathToFileURL(path9.resolve(process.argv[1])).href;

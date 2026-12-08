@@ -6,13 +6,13 @@ import {
   analyzeRepository,
   classifyIncrementalChange,
   createBatches,
-  ensureConfig,
   getUcDir,
   loadFingerprints,
   readJsonIfExists,
   saveFingerprints,
   saveKnowledgeGraph,
   saveMeta,
+  updateConfig,
   writeJsonAtomic,
 } from "../../packages/core/dist/index.js";
 
@@ -55,6 +55,11 @@ export async function runPreflight(targetPath = ".", options = {}) {
   const ucDir = getUcDir(resolved);
   const fullFlag = Boolean(options.full);
 
+  const configUpdates = {};
+  if (options.language !== undefined) configUpdates.outputLanguage = options.language;
+  if (options.autoUpdate !== undefined) configUpdates.autoUpdate = options.autoUpdate;
+  const config = updateConfig(resolved, configUpdates);
+
   const { graph, fingerprints } = await analyzeRepository(resolved, {
     exclude: options.exclude ?? [],
   });
@@ -75,8 +80,7 @@ export async function runPreflight(targetPath = ".", options = {}) {
       fileCount,
     });
     saveFingerprints(resolved, fingerprints);
-    ensureConfig(resolved);
-    return { plan, batchesWritten: 0 };
+    return { plan, batchesWritten: 0, config };
   }
 
   // Carry over existing summaries/tags/layers/tour for unchanged nodes when partial/architecture
@@ -120,7 +124,6 @@ export async function runPreflight(targetPath = ".", options = {}) {
     gitCommitHash: graph.project.gitCommitHash,
     fileCount,
   });
-  ensureConfig(resolved);
 
   const interDir = path.join(ucDir, "intermediate");
   fs.mkdirSync(interDir, { recursive: true });
@@ -183,7 +186,35 @@ export async function runPreflight(targetPath = ".", options = {}) {
     batches: filteredBatches,
   });
 
-  return { plan, batchesWritten: filteredBatches.length };
+  return { plan, batchesWritten: filteredBatches.length, config };
+}
+
+function parsePreflightArgs(argv) {
+  let target = ".";
+  let full = false;
+  let language;
+  let autoUpdate;
+  const exclude = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--full") {
+      full = true;
+    } else if (arg === "--auto-update") {
+      autoUpdate = true;
+    } else if (arg === "--no-auto-update") {
+      autoUpdate = false;
+    } else if (arg === "--language" && i + 1 < argv.length) {
+      language = argv[++i];
+    } else if (arg === "--exclude" && i + 1 < argv.length) {
+      for (const item of argv[++i].split(",")) {
+        const trimmed = item.trim();
+        if (trimmed) exclude.push(trimmed);
+      }
+    } else if (!arg.startsWith("-")) {
+      target = arg;
+    }
+  }
+  return { target, full, language, autoUpdate, exclude };
 }
 
 const isMain =
@@ -191,12 +222,12 @@ const isMain =
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isMain) {
-  const args = process.argv.slice(2);
-  const full = args.includes("--full");
-  const target = args.find((a) => !a.startsWith("-")) ?? ".";
-  runPreflight(target, { full })
-    .then(({ plan, batchesWritten }) => {
-      console.log(JSON.stringify({ ...plan, batchesWritten }, null, 2));
+  const { target, full, language, autoUpdate, exclude } = parsePreflightArgs(
+    process.argv.slice(2)
+  );
+  runPreflight(target, { full, language, autoUpdate, exclude })
+    .then(({ plan, batchesWritten, config }) => {
+      console.log(JSON.stringify({ ...plan, batchesWritten, config }, null, 2));
     })
     .catch((err) => {
       console.error(err instanceof Error ? err.message : String(err));

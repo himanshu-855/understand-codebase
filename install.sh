@@ -52,8 +52,42 @@ if [[ "$ACTION" != "uninstall" && -z "$REPO_ROOT" ]]; then
     fail_clean "Failed to clone $REPO_URL. Check your network connection or Git access and re-run."
   fi
   REPO_ROOT="$TMP_CLONE"
-elif [[ -z "$REPO_ROOT" ]]; then
-  REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+elif [[ "$ACTION" == "uninstall" && -z "$REPO_ROOT" ]]; then
+  SCRIPT_SRC="${BASH_SOURCE[0]:-}"
+  if [[ -n "$SCRIPT_SRC" && -f "$(cd "$(dirname "$SCRIPT_SRC")" && pwd)/plugin/installers/install.mjs" ]]; then
+    REPO_ROOT="$(cd "$(dirname "$SCRIPT_SRC")" && pwd)"
+  else
+    if [[ "$TARGET" == "antigravity" ]]; then BASE_DIR="$HOME_DIR"; else BASE_DIR="$TARGET_DIR"; fi
+    case "$TARGET" in
+      antigravity) SKILLS_SUB=".gemini/antigravity/skills"; BUNDLE_SUB=".gemini/antigravity/understand-codebase"; MCP_SUB=".gemini/antigravity/mcp_config.json"; MCP_KEY="mcpServers" ;;
+      claude-code) SKILLS_SUB=".claude/skills"; BUNDLE_SUB=".claude/understand-codebase"; MCP_SUB=".mcp.json"; MCP_KEY="mcpServers" ;;
+      cursor)      SKILLS_SUB=".cursor/skills"; BUNDLE_SUB=".cursor/understand-codebase"; MCP_SUB=".cursor/mcp.json"; MCP_KEY="mcpServers" ;;
+      copilot)     SKILLS_SUB=".github/skills"; BUNDLE_SUB=".github/understand-codebase"; MCP_SUB=".vscode/mcp.json"; MCP_KEY="servers" ;;
+      codex)       SKILLS_SUB=".codex/skills"; BUNDLE_SUB=".codex/understand-codebase"; MCP_SUB=".codex/mcp.json"; MCP_KEY="mcpServers" ;;
+      gemini)      SKILLS_SUB=".gemini/skills"; BUNDLE_SUB=".gemini/understand-codebase"; MCP_SUB=".gemini/settings.json"; MCP_KEY="mcpServers" ;;
+      opencode)    SKILLS_SUB=".opencode/skills"; BUNDLE_SUB=".opencode/understand-codebase"; MCP_SUB="opencode.json"; MCP_KEY="mcp" ;;
+      kiro)        SKILLS_SUB=".kiro/skills"; BUNDLE_SUB=".kiro/understand-codebase"; MCP_SUB=".kiro/settings/mcp.json"; MCP_KEY="mcpServers" ;;
+      trae)        SKILLS_SUB=".trae/skills"; BUNDLE_SUB=".trae/understand-codebase"; MCP_SUB=".trae/mcp.json"; MCP_KEY="mcpServers" ;;
+      cline)       SKILLS_SUB=".clinerules/skills"; BUNDLE_SUB=".clinerules/understand-codebase"; MCP_SUB=".cline/mcp_settings.json"; MCP_KEY="mcpServers" ;;
+      devin)       SKILLS_SUB=".devin/skills"; BUNDLE_SUB=".devin/understand-codebase"; MCP_SUB=".devin/mcp.json"; MCP_KEY="mcpServers" ;;
+      *) fail_clean "Unknown target '$TARGET'." ;;
+    esac
+    for s in codebase codebase-chat codebase-dashboard codebase-diff codebase-domain codebase-explain codebase-figma codebase-knowledge codebase-onboard; do
+      rm -rf "${BASE_DIR}/${SKILLS_SUB}/${s}"
+    done
+    rm -rf "${BASE_DIR}/${BUNDLE_SUB}"
+    MCP_FILE="${BASE_DIR}/${MCP_SUB}"
+    if [[ -f "$MCP_FILE" ]]; then
+      node -e "const fs=require('fs'),p=process.argv[1],k=process.argv[2];try{const j=JSON.parse(fs.readFileSync(p,'utf8'));if(j[k]&&j[k]['understand-codebase']){delete j[k]['understand-codebase'];fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');}}catch{}" "$MCP_FILE" "$MCP_KEY"
+    fi
+    if [[ "$TARGET" == "antigravity" && -f "${BASE_DIR}/.gemini/config/hooks.json" ]]; then
+      node -e "const fs=require('fs'),p=process.argv[1];try{const j=JSON.parse(fs.readFileSync(p,'utf8'));if(j['understand-codebase']){delete j['understand-codebase'];fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');}}catch{}" "${BASE_DIR}/.gemini/config/hooks.json"
+    elif [[ "$TARGET" == "claude-code" && -f "${BASE_DIR}/.claude/settings.json" ]]; then
+      node -e "const fs=require('fs'),p=process.argv[1];try{const j=JSON.parse(fs.readFileSync(p,'utf8'));const f=(a)=>Array.isArray(a)?a.filter(g=>!Array.isArray(g?.hooks)||!g.hooks.some(h=>typeof h?.command==='string'&&h.command.includes('understand-codebase/hooks/'))):[];if(j.hooks){j.hooks.SessionStart=f(j.hooks.SessionStart);j.hooks.PostToolUse=f(j.hooks.PostToolUse);fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');}}catch{}" "${BASE_DIR}/.claude/settings.json"
+    fi
+    echo "[understand-codebase] uninstall complete for target '$TARGET'."
+    exit 0
+  fi
 fi
 
 INSTALLER_MJS="${REPO_ROOT}/plugin/installers/install.mjs"

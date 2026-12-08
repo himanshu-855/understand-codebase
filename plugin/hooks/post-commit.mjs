@@ -18,12 +18,15 @@ export function readStdinJson() {
 }
 
 export async function runPostToolUseHook(payload = {}, fallbackDir = ".") {
-  const command = payload?.tool_input?.command ?? "";
+  const command =
+    payload?.tool_input?.command ?? payload?.toolCall?.args?.CommandLine ?? "";
   if (!isGitCommitCommand(command)) {
     return { action: "ignored", reason: "Not a git commit command." };
   }
 
-  const targetDir = path.resolve(payload?.cwd ?? fallbackDir);
+  const targetDir = path.resolve(
+    payload?.cwd ?? payload?.workspacePaths?.[0] ?? fallbackDir
+  );
   const ucDir = getUcDir(targetDir);
   const config = readJsonIfExists(path.join(ucDir, "config.json"));
 
@@ -45,10 +48,25 @@ const isMain =
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isMain) {
+  const args = process.argv.slice(2);
+  let host = "default";
+  let fallbackDir = ".";
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--host" && args[i + 1]) {
+      host = args[++i];
+    } else if (!args[i].startsWith("-")) {
+      fallbackDir = args[i];
+    }
+  }
+
   const payload = readStdinJson();
-  const fallbackDir = process.argv[2] ?? ".";
   runPostToolUseHook(payload, fallbackDir)
     .then((res) => {
+      if (host === "antigravity") {
+        // Antigravity PostToolUse expects {} (overwriteResult replaces tool output)
+        console.log("{}");
+        return;
+      }
       if (res.action === "ignored" || res.action === "disabled" || res.action === "skip") {
         // Cosmetic/skip updates metadata silently and says nothing
         return;

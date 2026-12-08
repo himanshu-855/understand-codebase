@@ -59,8 +59,8 @@ Open any repository and run `/codebase`, then `/codebase-dashboard`.
 - **Uninstall (Windows):** `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/himanshu-855/understand-codebase/main/install.ps1))) -Action uninstall`
 - **Update / Uninstall (macOS & Linux):** `curl -fsSL https://raw.githubusercontent.com/himanshu-855/understand-codebase/main/install.sh | bash -s -- --action update` (or `--action uninstall`)
 - **Host support status:**
-  - **Antigravity:** `~/.gemini/antigravity/skills` (tested via automated self-contained install test)
-  - **Other hosts (untested in their live runtimes):** `claude-code` *(untested)*, `cursor` *(untested)*, `copilot` *(untested)*, `codex` *(untested)*, `gemini` *(untested)*, `opencode` *(untested)*, `kiro` *(untested)*, `trae` *(untested)*, `cline` *(untested)*, `devin` *(untested)* — pass `-Target <host>` (PowerShell) or `--target <host>` (Bash) to install into a project directory.
+  - **Antigravity:** `~/.gemini/antigravity/skills`, `~/.gemini/antigravity/mcp_config.json`, and `~/.gemini/config/hooks.json` (`SessionStart` + `PostToolUse` auto-update hooks)
+  - **Other hosts (untested in their live runtimes):** `claude-code` *(untested; hooks in `.claude/settings.json`)*, `cursor` *(untested; no hook support)*, `copilot` *(untested; no hook support)*, `codex` *(untested; no hook support)*, `gemini` *(untested; no hook support)*, `opencode` *(untested; no hook support)*, `kiro` *(untested; no hook support)*, `trae` *(untested; no hook support)*, `cline` *(untested; no hook support)*, `devin` *(untested; no hook support)* — pass `-Target <host>` (PowerShell) or `--target <host>` (Bash) to install into a project directory. Only Antigravity and Claude Code *(untested)* register auto-update hooks; on other hosts, run `/codebase` manually to update.
 
 </details>
 

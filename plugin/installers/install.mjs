@@ -32,9 +32,131 @@ function copyDirRecursive(src, dest) {
 function rewriteSkillPaths(content, installedBundleDir) {
   const normalizedBundle = installedBundleDir.replace(/\\/g, "/");
   return content.replace(
-    /"?(?:<plugin-root>|plugin)\/skills\/([^\s"`)]+)"?/g,
-    `"${normalizedBundle}/skills/$1"`
+    /"?(?:<plugin-root>|plugin)\/(skills|agents)\/([^\s"`)]*)"?/g,
+    `"${normalizedBundle}/$1/$2"`
   );
+}
+
+function safeUpdateJsonFile(filePath, mutator) {
+  let existing = {};
+  if (fs.existsSync(filePath)) {
+    const rawCfg = fs.readFileSync(filePath, "utf8");
+    try {
+      const parsed = JSON.parse(rawCfg);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        existing = parsed;
+      } else {
+        return { parseFailed: true };
+      }
+    } catch {
+      return { parseFailed: true };
+    }
+    fs.copyFileSync(filePath, `${filePath}.bak`);
+  }
+  const updated = mutator(existing);
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, `${JSON.stringify(updated, null, 2)}\n`, "utf8");
+  return { parseFailed: false };
+}
+
+function buildAntigravityHooksEntry(bundleDest) {
+  const sessionStart = path.join(bundleDest, "hooks", "session-start.mjs").replace(/\\/g, "/");
+  const postCommit = path.join(bundleDest, "hooks", "post-commit.mjs").replace(/\\/g, "/");
+  return {
+    SessionStart: [
+      {
+        type: "command",
+        command: `node "${sessionStart}" --host antigravity`,
+      },
+    ],
+    PostToolUse: [
+      {
+        matcher: "run_command",
+        hooks: [
+          {
+            type: "command",
+            command: `node "${postCommit}" --host antigravity`,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function filterClaudeHookGroups(groups, marker) {
+  if (!Array.isArray(groups)) return [];
+  return groups.filter(
+    (g) =>
+      !Array.isArray(g?.hooks) ||
+      !g.hooks.some((h) => typeof h?.command === "string" && h.command.includes(marker))
+  );
+}
+
+function registerHooksForHost(hostId, host, baseDir, bundleDest, action) {
+  if (hostId === "antigravity") {
+    const hooksPath = path.join(baseDir, ".gemini", "config", "hooks.json");
+    if (action === "uninstall") {
+      if (fs.existsSync(hooksPath)) {
+        safeUpdateJsonFile(hooksPath, (existing) => {
+          delete existing["understand-codebase"];
+          return existing;
+        });
+      }
+      return { hooksSupported: true, hooksConfigPath: hooksPath };
+    }
+    const entry = buildAntigravityHooksEntry(bundleDest);
+    const res = safeUpdateJsonFile(hooksPath, (existing) => {
+      existing["understand-codebase"] = entry;
+      return existing;
+    });
+    if (res.parseFailed) {
+      console.error(
+        `[understand-codebase] Left existing ${hooksPath} untouched because it could not be parsed as strict JSON. Add "understand-codebase" manually:\n${JSON.stringify({ "understand-codebase": entry }, null, 2)}`
+      );
+    }
+    return { hooksSupported: true, hooksConfigPath: hooksPath };
+  }
+
+  if (hostId === "claude-code") {
+    const settingsPath = path.join(baseDir, ".claude", "settings.json");
+    const sessionStart = path.join(bundleDest, "hooks", "session-start.mjs").replace(/\\/g, "/");
+    const postCommit = path.join(bundleDest, "hooks", "post-commit.mjs").replace(/\\/g, "/");
+    const marker = "understand-codebase/hooks/";
+    if (action === "uninstall") {
+      if (fs.existsSync(settingsPath)) {
+        safeUpdateJsonFile(settingsPath, (existing) => {
+          if (existing.hooks && typeof existing.hooks === "object") {
+            existing.hooks.SessionStart = filterClaudeHookGroups(existing.hooks.SessionStart, marker);
+            existing.hooks.PostToolUse = filterClaudeHookGroups(existing.hooks.PostToolUse, marker);
+          }
+          return existing;
+        });
+      }
+      return { hooksSupported: true, hooksConfigPath: settingsPath };
+    }
+    const res = safeUpdateJsonFile(settingsPath, (existing) => {
+      const hooks = existing.hooks && typeof existing.hooks === "object" ? existing.hooks : {};
+      const ss = filterClaudeHookGroups(hooks.SessionStart, marker);
+      const pt = filterClaudeHookGroups(hooks.PostToolUse, marker);
+      ss.push({ hooks: [{ type: "command", command: `node "${sessionStart}"` }] });
+      pt.push({ matcher: "Bash", hooks: [{ type: "command", command: `node "${postCommit}"` }] });
+      hooks.SessionStart = ss;
+      hooks.PostToolUse = pt;
+      existing.hooks = hooks;
+      return existing;
+    });
+    if (res.parseFailed) {
+      console.error(
+        `[understand-codebase] Left existing ${settingsPath} untouched because it could not be parsed as strict JSON.`
+      );
+    }
+    return { hooksSupported: true, hooksConfigPath: settingsPath };
+  }
+
+  console.error(
+    `[understand-codebase] Note: ${host.name} does not have registered auto-update hook support; run /codebase manually to update.`
+  );
+  return { hooksSupported: false, hooksConfigPath: null };
 }
 
 export function installForHost(hostId, options = {}) {
@@ -89,7 +211,17 @@ export function installForHost(hostId, options = {}) {
         // Ignore malformed external config
       }
     }
-    return { hostId, hostName: host.name, action, dryRun, removed };
+    const hookInfo = dryRun
+      ? { hooksSupported: hostId === "antigravity" || hostId === "claude-code", hooksConfigPath: null }
+      : registerHooksForHost(hostId, host, baseDir, bundleDest, "uninstall");
+    return {
+      hostId,
+      hostName: host.name,
+      action,
+      dryRun,
+      removed,
+      ...hookInfo,
+    };
   }
 
   const actions = [];
@@ -122,44 +254,30 @@ export function installForHost(hostId, options = {}) {
       command: "node",
       args: [mcpServerEntry],
     };
-    let existing = {};
-    let parseFailed = false;
-    if (fs.existsSync(mcpPath)) {
-      const rawCfg = fs.readFileSync(mcpPath, "utf8");
-      try {
-        const parsed = JSON.parse(rawCfg);
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          existing = parsed;
-        } else {
-          parseFailed = true;
-        }
-      } catch {
-        parseFailed = true;
-      }
-      if (parseFailed) {
-        mcpManualEntry = {
-          path: mcpPath,
-          key: host.mcpKey,
-          entry: { "understand-codebase": serverEntry },
-        };
-        console.error(
-          `[understand-codebase] Left existing ${mcpPath} untouched because it could not be parsed as strict JSON. Add this under "${host.mcpKey}":\n${JSON.stringify(mcpManualEntry.entry, null, 2)}`
-        );
-      } else {
-        fs.copyFileSync(mcpPath, `${mcpPath}.bak`);
-      }
-    }
-    if (!parseFailed) {
+    const res = safeUpdateJsonFile(mcpPath, (existing) => {
       const bucket =
         existing[host.mcpKey] && typeof existing[host.mcpKey] === "object"
           ? existing[host.mcpKey]
           : {};
       bucket["understand-codebase"] = serverEntry;
       existing[host.mcpKey] = bucket;
-      fs.mkdirSync(path.dirname(mcpPath), { recursive: true });
-      fs.writeFileSync(mcpPath, `${JSON.stringify(existing, null, 2)}\n`, "utf8");
+      return existing;
+    });
+    if (res.parseFailed) {
+      mcpManualEntry = {
+        path: mcpPath,
+        key: host.mcpKey,
+        entry: { "understand-codebase": serverEntry },
+      };
+      console.error(
+        `[understand-codebase] Left existing ${mcpPath} untouched because it could not be parsed as strict JSON. Add this under "${host.mcpKey}":\n${JSON.stringify(mcpManualEntry.entry, null, 2)}`
+      );
     }
   }
+
+  const hookInfo = dryRun
+    ? { hooksSupported: hostId === "antigravity" || hostId === "claude-code", hooksConfigPath: null }
+    : registerHooksForHost(hostId, host, baseDir, bundleDest, action);
 
   return {
     hostId,
@@ -171,6 +289,7 @@ export function installForHost(hostId, options = {}) {
     skillsInstalled: skillDirs,
     mcpConfigPath: mcpPath,
     mcpManualEntry,
+    ...hookInfo,
     actions,
   };
 }

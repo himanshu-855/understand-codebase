@@ -30156,16 +30156,15 @@ function saveMeta(rootDir, meta3) {
   writeJsonAtomic(targetPath, validated);
   return targetPath;
 }
-function ensureConfig(rootDir, defaults = {}) {
+function updateConfig(rootDir, updates = {}) {
   const targetPath = path3.join(getUcDir(rootDir), "config.json");
-  if (!fs4.existsSync(targetPath)) {
-    const config2 = ConfigInfoSchema.parse({
-      autoUpdate: defaults.autoUpdate ?? false,
-      outputLanguage: defaults.outputLanguage ?? "en"
-    });
-    writeJsonAtomic(targetPath, config2);
-  }
-  return targetPath;
+  const existing = readJsonIfExists(targetPath) ?? {};
+  const merged = ConfigInfoSchema.parse({
+    autoUpdate: updates.autoUpdate ?? existing.autoUpdate ?? false,
+    outputLanguage: updates.outputLanguage ?? existing.outputLanguage ?? "en"
+  });
+  writeJsonAtomic(targetPath, merged);
+  return merged;
 }
 
 // plugin/packages/core/dist/parsers/registry.js
@@ -40163,6 +40162,10 @@ async function runPreflight(targetPath = ".", options = {}) {
   const resolved = path9.resolve(targetPath);
   const ucDir = getUcDir(resolved);
   const fullFlag = Boolean(options.full);
+  const configUpdates = {};
+  if (options.language !== void 0) configUpdates.outputLanguage = options.language;
+  if (options.autoUpdate !== void 0) configUpdates.autoUpdate = options.autoUpdate;
+  const config2 = updateConfig(resolved, configUpdates);
   const { graph, fingerprints } = await analyzeRepository(resolved, {
     exclude: options.exclude ?? []
   });
@@ -40179,8 +40182,7 @@ async function runPreflight(targetPath = ".", options = {}) {
       fileCount
     });
     saveFingerprints(resolved, fingerprints);
-    ensureConfig(resolved);
-    return { plan, batchesWritten: 0 };
+    return { plan, batchesWritten: 0, config: config2 };
   }
   if (existingGraph && (plan.action === "partial" || plan.action === "architecture")) {
     const prevNodes = new Map((existingGraph.nodes ?? []).map((n) => [n.id, n]));
@@ -40216,7 +40218,6 @@ async function runPreflight(targetPath = ".", options = {}) {
     gitCommitHash: graph.project.gitCommitHash,
     fileCount
   });
-  ensureConfig(resolved);
   const interDir = path9.join(ucDir, "intermediate");
   fs10.mkdirSync(interDir, { recursive: true });
   if (fullFlag) {
@@ -40266,15 +40267,42 @@ async function runPreflight(targetPath = ".", options = {}) {
     totalFiles: filteredBatches.reduce((acc, b) => acc + b.filePaths.length, 0),
     batches: filteredBatches
   });
-  return { plan, batchesWritten: filteredBatches.length };
+  return { plan, batchesWritten: filteredBatches.length, config: config2 };
+}
+function parsePreflightArgs(argv) {
+  let target = ".";
+  let full = false;
+  let language;
+  let autoUpdate;
+  const exclude = [];
+  for (let i2 = 0; i2 < argv.length; i2++) {
+    const arg = argv[i2];
+    if (arg === "--full") {
+      full = true;
+    } else if (arg === "--auto-update") {
+      autoUpdate = true;
+    } else if (arg === "--no-auto-update") {
+      autoUpdate = false;
+    } else if (arg === "--language" && i2 + 1 < argv.length) {
+      language = argv[++i2];
+    } else if (arg === "--exclude" && i2 + 1 < argv.length) {
+      for (const item of argv[++i2].split(",")) {
+        const trimmed = item.trim();
+        if (trimmed) exclude.push(trimmed);
+      }
+    } else if (!arg.startsWith("-")) {
+      target = arg;
+    }
+  }
+  return { target, full, language, autoUpdate, exclude };
 }
 var isMain = process.argv[1] !== void 0 && import.meta.url === pathToFileURL(path9.resolve(process.argv[1])).href;
 if (isMain) {
-  const args2 = process.argv.slice(2);
-  const full = args2.includes("--full");
-  const target = args2.find((a) => !a.startsWith("-")) ?? ".";
-  runPreflight(target, { full }).then(({ plan, batchesWritten }) => {
-    console.log(JSON.stringify({ ...plan, batchesWritten }, null, 2));
+  const { target, full, language, autoUpdate, exclude } = parsePreflightArgs(
+    process.argv.slice(2)
+  );
+  runPreflight(target, { full, language, autoUpdate, exclude }).then(({ plan, batchesWritten, config: config2 }) => {
+    console.log(JSON.stringify({ ...plan, batchesWritten, config: config2 }, null, 2));
   }).catch((err2) => {
     console.error(err2 instanceof Error ? err2.message : String(err2));
     process.exit(1);
