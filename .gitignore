@@ -5,3 +5,7 @@ dist/
 *.tsbuildinfo
 verification/
 uc-test-kit.zip
+
+.agents/
+skills-lock.json
+landing-preview.html
