@@ -40342,22 +40342,27 @@ function runChatCli(targetPath = ".", question = "") {
   const ucDir = getUcDir(resolved);
   const graph = readJsonIfExists(path6.join(ucDir, "knowledge-graph.json"));
   if (!graph) {
-    throw new Error(`Missing knowledge-graph.json in ${ucDir}`);
+    throw new Error(`Missing knowledge-graph.json in ${ucDir}. Run /codebase first.`);
   }
   const staleness = checkGraphStaleness(resolved);
   return { ...answerFromGraph(graph, question), staleness };
 }
 var isMain = process.argv[1] !== void 0 && import.meta.url === pathToFileURL(path6.resolve(process.argv[1])).href;
 if (isMain) {
-  const target = process.argv[2] ?? ".";
-  const question = process.argv.slice(3).join(" ");
-  const res = runChatCli(target, question);
-  if (res.staleness.stale) {
-    console.error(
-      `[understand-codebase] Warning: knowledge graph is stale (${res.staleness.reason ?? "changes detected"}). Run /codebase to update.`
-    );
+  try {
+    const target = process.argv[2] ?? ".";
+    const question = process.argv.slice(3).join(" ");
+    const res = runChatCli(target, question);
+    if (res.staleness.stale) {
+      console.error(
+        `[understand-codebase] Warning: knowledge graph is stale (${res.staleness.reason ?? "changes detected"}). Run /codebase to update.`
+      );
+    }
+    console.log(res.answer);
+  } catch (err2) {
+    console.error(err2 instanceof Error ? err2.message : String(err2));
+    process.exit(1);
   }
-  console.log(res.answer);
 }
 export {
   runChatCli

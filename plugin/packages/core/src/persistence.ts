@@ -37,8 +37,35 @@ export function readJsonIfExists<T>(filePath: string): T | null {
   return JSON.parse(raw) as T;
 }
 
+export function ensureUcGitignore(rootDir: string): string {
+  const ucDir = getUcDir(rootDir);
+  fs.mkdirSync(ucDir, { recursive: true });
+  const gitignorePath = path.join(ucDir, ".gitignore");
+  const required = ["intermediate/", "diff-overlay.json"];
+  let existing = "";
+  if (fs.existsSync(gitignorePath)) {
+    existing = fs.readFileSync(gitignorePath, "utf8");
+  }
+  const lines = existing
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  let changed = !fs.existsSync(gitignorePath);
+  for (const entry of required) {
+    if (!lines.includes(entry)) {
+      lines.push(entry);
+      changed = true;
+    }
+  }
+  if (changed) {
+    fs.writeFileSync(gitignorePath, `${lines.join("\n")}\n`, "utf8");
+  }
+  return gitignorePath;
+}
+
 export function saveKnowledgeGraph(rootDir: string, graph: KnowledgeGraph): string {
   const validated = validateKnowledgeGraph(graph);
+  ensureUcGitignore(rootDir);
   const targetPath = path.join(getUcDir(rootDir), "knowledge-graph.json");
   writeJsonAtomic(targetPath, validated);
   return targetPath;
@@ -55,6 +82,7 @@ export function ensureConfig(
   rootDir: string,
   defaults: Partial<ConfigInfo> = {}
 ): string {
+  ensureUcGitignore(rootDir);
   const targetPath = path.join(getUcDir(rootDir), "config.json");
   if (!fs.existsSync(targetPath)) {
     const config = ConfigInfoSchema.parse({
@@ -70,6 +98,7 @@ export function updateConfig(
   rootDir: string,
   updates: Partial<ConfigInfo> = {}
 ): ConfigInfo {
+  ensureUcGitignore(rootDir);
   const targetPath = path.join(getUcDir(rootDir), "config.json");
   const existing = readJsonIfExists<Partial<ConfigInfo>>(targetPath) ?? {};
   const merged = ConfigInfoSchema.parse({

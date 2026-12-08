@@ -5,7 +5,9 @@ description: Generate a Markdown onboarding guide for new developers from the kn
 
 # /codebase-onboard
 
-Usage: `/codebase-onboard [path]`
+Usage: `/codebase-onboard [path] [--out <file>]`
+
+Writes the Markdown onboarding guide to `.uc/onboarding.md` (or `--out <file>`) and prints it.
 
 ```bash
 node plugin/skills/codebase-onboard/onboard.mjs "<path>"

@@ -38654,26 +38654,34 @@ function runExplainCli(targetPath = ".", targetItem = "") {
   const ucDir = getUcDir(resolved);
   const graph = readJsonIfExists(path6.join(ucDir, "knowledge-graph.json"));
   if (!graph) {
-    throw new Error(`Missing knowledge-graph.json in ${ucDir}`);
+    throw new Error(`Missing knowledge-graph.json in ${ucDir}. Run /codebase first.`);
   }
   const staleness = checkGraphStaleness(resolved);
   return { explanation: explainTarget(graph, targetItem), staleness };
 }
 var isMain = process.argv[1] !== void 0 && import.meta.url === pathToFileURL(path6.resolve(process.argv[1])).href;
 if (isMain) {
-  const target = process.argv[2] ?? ".";
-  const item = process.argv[3] ?? "";
-  const { explanation, staleness } = runExplainCli(target, item);
-  if (staleness.stale) {
-    console.error(
-      `[understand-codebase] Warning: knowledge graph is stale (${staleness.reason ?? "changes detected"}). Run /codebase to update.`
-    );
-  }
-  if (!explanation) {
-    console.error(`No matching node found for "${item}".`);
+  try {
+    const target = process.argv[2] ?? ".";
+    const item = process.argv[3] ?? "";
+    const { explanation, staleness } = runExplainCli(target, item);
+    if (staleness.stale) {
+      console.error(
+        `[understand-codebase] Warning: knowledge graph is stale (${resOrReason(staleness)}). Run /codebase to update.`
+      );
+    }
+    if (!explanation) {
+      console.error(`No matching node found for "${item}".`);
+      process.exit(1);
+    }
+    console.log(explanation.markdown);
+  } catch (err2) {
+    console.error(err2 instanceof Error ? err2.message : String(err2));
     process.exit(1);
   }
-  console.log(explanation.markdown);
+}
+function resOrReason(staleness) {
+  return staleness.reason ?? "changes detected";
 }
 export {
   runExplainCli

@@ -30122,6 +30122,29 @@ function readJsonIfExists(filePath) {
   const raw = fs4.readFileSync(filePath, "utf8");
   return JSON.parse(raw);
 }
+function ensureUcGitignore(rootDir) {
+  const ucDir = getUcDir(rootDir);
+  fs4.mkdirSync(ucDir, { recursive: true });
+  const gitignorePath = path3.join(ucDir, ".gitignore");
+  const required2 = ["intermediate/", "diff-overlay.json"];
+  let existing = "";
+  if (fs4.existsSync(gitignorePath)) {
+    existing = fs4.readFileSync(gitignorePath, "utf8");
+  }
+  const lines = existing.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+  let changed = !fs4.existsSync(gitignorePath);
+  for (const entry of required2) {
+    if (!lines.includes(entry)) {
+      lines.push(entry);
+      changed = true;
+    }
+  }
+  if (changed) {
+    fs4.writeFileSync(gitignorePath, `${lines.join("\n")}
+`, "utf8");
+  }
+  return gitignorePath;
+}
 
 // plugin/packages/core/dist/parsers/configs/ts-js-python.js
 function stripQuotes(text) {
@@ -38632,7 +38655,10 @@ function getGitChangedFiles(rootDir) {
       const arrowIdx = entry.indexOf(" -> ");
       const file2 = arrowIdx >= 0 ? entry.slice(arrowIdx + 4) : entry;
       if (file2) {
-        files.add(file2.replace(/\\/g, "/").replace(/^"|"$/g, ""));
+        const normalized = file2.replace(/\\/g, "/").replace(/^"|"$/g, "");
+        if (normalized !== ".uc" && !normalized.startsWith(".uc/")) {
+          files.add(normalized);
+        }
       }
     }
     return Array.from(files).sort((a, b) => a.localeCompare(b, "en"));
@@ -38641,7 +38667,7 @@ function getGitChangedFiles(rootDir) {
   }
 }
 function computeGitDiffOverlay(rootDir, graph, changedFilesOverride) {
-  const changedFiles = changedFilesOverride ? [...changedFilesOverride].map((f) => f.replace(/\\/g, "/")).sort() : getGitChangedFiles(rootDir);
+  const changedFiles = (changedFilesOverride ? [...changedFilesOverride].map((f) => f.replace(/\\/g, "/")).sort() : getGitChangedFiles(rootDir)).filter((f) => f !== ".uc" && !f.startsWith(".uc/"));
   const changedSet = new Set(changedFiles);
   const directIds = graph.nodes.filter((n) => n.filePath && changedSet.has(n.filePath)).map((n) => n.id).sort((a, b) => a.localeCompare(b, "en"));
   const directSet = new Set(directIds);
@@ -38662,6 +38688,7 @@ function computeGitDiffOverlay(rootDir, graph, changedFilesOverride) {
   };
 }
 function saveDiffOverlay(rootDir, overlay) {
+  ensureUcGitignore(rootDir);
   const target = path6.join(getUcDir(rootDir), "diff-overlay.json");
   writeJsonAtomic(target, overlay);
   return target;
@@ -38676,7 +38703,7 @@ function runDiffCli(targetPath = ".") {
   const ucDir = getUcDir(resolved);
   const graph = readJsonIfExists(path7.join(ucDir, "knowledge-graph.json"));
   if (!graph) {
-    throw new Error(`Missing knowledge-graph.json in ${ucDir}`);
+    throw new Error(`Missing knowledge-graph.json in ${ucDir}. Run /codebase first.`);
   }
   const staleness = checkGraphStaleness(resolved);
   const overlay = computeGitDiffOverlay(resolved, graph);
@@ -38685,14 +38712,19 @@ function runDiffCli(targetPath = ".") {
 }
 var isMain = process.argv[1] !== void 0 && import.meta.url === pathToFileURL(path7.resolve(process.argv[1])).href;
 if (isMain) {
-  const target = process.argv[2] ?? ".";
-  const { overlay, savedPath, staleness } = runDiffCli(target);
-  if (staleness.stale) {
-    console.error(
-      `[understand-codebase] Warning: knowledge graph is stale (${staleness.reason ?? "changes detected"}). Run /codebase to update.`
-    );
+  try {
+    const target = process.argv[2] ?? ".";
+    const { overlay, savedPath, staleness } = runDiffCli(target);
+    if (staleness.stale) {
+      console.error(
+        `[understand-codebase] Warning: knowledge graph is stale (${staleness.reason ?? "changes detected"}). Run /codebase to update.`
+      );
+    }
+    console.log(JSON.stringify({ ...overlay, savedPath }, null, 2));
+  } catch (err2) {
+    console.error(err2 instanceof Error ? err2.message : String(err2));
+    process.exit(1);
   }
-  console.log(JSON.stringify({ ...overlay, savedPath }, null, 2));
 }
 export {
   runDiffCli

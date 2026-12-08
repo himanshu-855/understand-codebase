@@ -29767,8 +29767,32 @@ function writeJsonAtomic(filePath, data) {
     throw error62;
   }
 }
+function ensureUcGitignore(rootDir) {
+  const ucDir = getUcDir(rootDir);
+  fs2.mkdirSync(ucDir, { recursive: true });
+  const gitignorePath = path.join(ucDir, ".gitignore");
+  const required2 = ["intermediate/", "diff-overlay.json"];
+  let existing = "";
+  if (fs2.existsSync(gitignorePath)) {
+    existing = fs2.readFileSync(gitignorePath, "utf8");
+  }
+  const lines = existing.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+  let changed = !fs2.existsSync(gitignorePath);
+  for (const entry of required2) {
+    if (!lines.includes(entry)) {
+      lines.push(entry);
+      changed = true;
+    }
+  }
+  if (changed) {
+    fs2.writeFileSync(gitignorePath, `${lines.join("\n")}
+`, "utf8");
+  }
+  return gitignorePath;
+}
 function saveKnowledgeGraph(rootDir, graph) {
   const validated = validateKnowledgeGraph(graph);
+  ensureUcGitignore(rootDir);
   const targetPath = path.join(getUcDir(rootDir), "knowledge-graph.json");
   writeJsonAtomic(targetPath, validated);
   return targetPath;

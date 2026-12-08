@@ -38722,7 +38722,12 @@ function createDashboardServer(targetDir, options = {}) {
         const fileName = DATA_JSON_FILES.get(pathname);
         const filePath = path6.join(ucDir, fileName);
         if (!fs6.existsSync(filePath)) {
-          sendJson(res, 404, { error: `${fileName} not found` });
+          if (pathname === "/knowledge-graph.json") {
+            sendJson(res, 404, { error: `${fileName} not found` });
+          } else {
+            res.writeHead(204, { "Cache-Control": "no-store" });
+            res.end();
+          }
           return;
         }
         try {

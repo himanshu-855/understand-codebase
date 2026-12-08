@@ -57265,7 +57265,10 @@ function getGitChangedFiles(rootDir) {
       const arrowIdx = entry.indexOf(" -> ");
       const file2 = arrowIdx >= 0 ? entry.slice(arrowIdx + 4) : entry;
       if (file2) {
-        files.add(file2.replace(/\\/g, "/").replace(/^"|"$/g, ""));
+        const normalized = file2.replace(/\\/g, "/").replace(/^"|"$/g, "");
+        if (normalized !== ".uc" && !normalized.startsWith(".uc/")) {
+          files.add(normalized);
+        }
       }
     }
     return Array.from(files).sort((a, b) => a.localeCompare(b, "en"));
@@ -57274,7 +57277,7 @@ function getGitChangedFiles(rootDir) {
   }
 }
 function computeGitDiffOverlay(rootDir, graph, changedFilesOverride) {
-  const changedFiles = changedFilesOverride ? [...changedFilesOverride].map((f) => f.replace(/\\/g, "/")).sort() : getGitChangedFiles(rootDir);
+  const changedFiles = (changedFilesOverride ? [...changedFilesOverride].map((f) => f.replace(/\\/g, "/")).sort() : getGitChangedFiles(rootDir)).filter((f) => f !== ".uc" && !f.startsWith(".uc/"));
   const changedSet = new Set(changedFiles);
   const directIds = graph.nodes.filter((n) => n.filePath && changedSet.has(n.filePath)).map((n) => n.id).sort((a, b) => a.localeCompare(b, "en"));
   const directSet = new Set(directIds);

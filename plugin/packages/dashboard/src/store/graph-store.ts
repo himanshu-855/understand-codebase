@@ -432,7 +432,7 @@ export const useGraphStore = create<DashboardState>((set, get) => ({
         fetch(`/config.json?token=${encodeURIComponent(token)}`).catch(() => null),
       ]);
 
-      if (staleRes && staleRes.ok) {
+      if (staleRes && staleRes.ok && staleRes.status !== 204) {
         const staleJson = (await staleRes.json()) as { stale?: boolean; reason?: string };
         if (staleJson.stale) {
           set({
@@ -442,24 +442,24 @@ export const useGraphStore = create<DashboardState>((set, get) => ({
         }
       }
 
-      if (lessonsRes && lessonsRes.ok) {
+      if (lessonsRes && lessonsRes.ok && lessonsRes.status !== 204) {
         const lessonsJson = (await lessonsRes.json()) as Record<string, string>;
         set({ codeLessons: lessonsJson });
       }
 
-      if (diffRes && diffRes.ok) {
+      if (diffRes && diffRes.ok && diffRes.status !== 204) {
         const diffJson = (await diffRes.json()) as DiffOverlayData;
         set({ diffOverlay: diffJson });
       }
 
-      if (domainRes && domainRes.ok) {
+      if (domainRes && domainRes.ok && domainRes.status !== 204) {
         const domainJson = (await domainRes.json()) as unknown;
         get().setDomainGraphData(domainJson);
       } else {
         set({ domainGraph: null, graphMode: "structural", selectedDomainId: null });
       }
 
-      if (configRes && configRes.ok) {
+      if (configRes && configRes.ok && configRes.status !== 204) {
         const cfg = (await configRes.json()) as { outputLanguage?: string };
         if (cfg.outputLanguage) {
           set({ uiLanguage: resolveOutputLanguage(cfg.outputLanguage) });

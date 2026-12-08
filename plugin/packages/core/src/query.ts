@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { getUcDir, writeJsonAtomic } from "./persistence.js";
+import { ensureUcGitignore, getUcDir, writeJsonAtomic } from "./persistence.js";
 import { createGraphSearchIndex } from "./search.js";
 import { createSemanticSearchIndex } from "./semantic-search.js";
 import type { GraphEdge, GraphNode, KnowledgeGraph } from "./types.js";
@@ -166,7 +166,10 @@ export function getGitChangedFiles(rootDir: string): string[] {
       const arrowIdx = entry.indexOf(" -> ");
       const file = arrowIdx >= 0 ? entry.slice(arrowIdx + 4) : entry;
       if (file) {
-        files.add(file.replace(/\\/g, "/").replace(/^"|"$/g, ""));
+        const normalized = file.replace(/\\/g, "/").replace(/^"|"$/g, "");
+        if (normalized !== ".uc" && !normalized.startsWith(".uc/")) {
+          files.add(normalized);
+        }
       }
     }
     return Array.from(files).sort((a, b) => a.localeCompare(b, "en"));
@@ -180,9 +183,11 @@ export function computeGitDiffOverlay(
   graph: KnowledgeGraph,
   changedFilesOverride?: readonly string[]
 ): DiffOverlay {
-  const changedFiles = changedFilesOverride
-    ? [...changedFilesOverride].map((f) => f.replace(/\\/g, "/")).sort()
-    : getGitChangedFiles(rootDir);
+  const changedFiles = (
+    changedFilesOverride
+      ? [...changedFilesOverride].map((f) => f.replace(/\\/g, "/")).sort()
+      : getGitChangedFiles(rootDir)
+  ).filter((f) => f !== ".uc" && !f.startsWith(".uc/"));
 
   const changedSet = new Set(changedFiles);
   const directIds = graph.nodes
@@ -212,6 +217,7 @@ export function computeGitDiffOverlay(
 }
 
 export function saveDiffOverlay(rootDir: string, overlay: DiffOverlay): string {
+  ensureUcGitignore(rootDir);
   const target = path.join(getUcDir(rootDir), "diff-overlay.json");
   writeJsonAtomic(target, overlay);
   return target;

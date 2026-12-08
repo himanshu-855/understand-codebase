@@ -300,6 +300,7 @@ function parseCliArgs(argv) {
   let homeDir = os.homedir();
   let action = "install";
   let dryRun = false;
+  let json = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--target" && argv[i + 1]) {
@@ -312,9 +313,11 @@ function parseCliArgs(argv) {
       action = argv[++i];
     } else if (arg === "--dry-run") {
       dryRun = true;
+    } else if (arg === "--json") {
+      json = true;
     }
   }
-  return { target, targetDir, homeDir, action, dryRun };
+  return { target, targetDir, homeDir, action, dryRun, json };
 }
 
 const isMain =
@@ -322,10 +325,27 @@ const isMain =
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isMain) {
-  const { target, targetDir, homeDir, action, dryRun } = parseCliArgs(process.argv.slice(2));
+  const { target, targetDir, homeDir, action, dryRun, json } = parseCliArgs(
+    process.argv.slice(2)
+  );
   const targets = target === "all" ? listSupportedHosts() : [target];
   const results = targets.map((h) =>
     installForHost(h, { targetDir, homeDir, action, dryRun })
   );
-  console.log(JSON.stringify(results, null, 2));
+  if (json) {
+    console.log(JSON.stringify(results, null, 2));
+  } else {
+    for (const r of results) {
+      if (r.action === "uninstall") {
+        console.log(
+          `[understand-codebase] ${r.hostName}: removed ${r.removed?.length ?? 0} item(s).`
+        );
+      } else {
+        const hooksLabel = r.hooksSupported ? r.hooksConfigPath : "not supported";
+        console.log(
+          `[understand-codebase] ${r.hostName} (${r.action}): ${r.skillsInstalled.length} skills -> ${r.bundleDest} | MCP: ${r.mcpConfigPath} | Hooks: ${hooksLabel}`
+        );
+      }
+    }
+  }
 }

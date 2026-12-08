@@ -30143,8 +30143,32 @@ function readJsonIfExists(filePath) {
   const raw = fs4.readFileSync(filePath, "utf8");
   return JSON.parse(raw);
 }
+function ensureUcGitignore(rootDir) {
+  const ucDir = getUcDir(rootDir);
+  fs4.mkdirSync(ucDir, { recursive: true });
+  const gitignorePath = path3.join(ucDir, ".gitignore");
+  const required2 = ["intermediate/", "diff-overlay.json"];
+  let existing = "";
+  if (fs4.existsSync(gitignorePath)) {
+    existing = fs4.readFileSync(gitignorePath, "utf8");
+  }
+  const lines = existing.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+  let changed = !fs4.existsSync(gitignorePath);
+  for (const entry of required2) {
+    if (!lines.includes(entry)) {
+      lines.push(entry);
+      changed = true;
+    }
+  }
+  if (changed) {
+    fs4.writeFileSync(gitignorePath, `${lines.join("\n")}
+`, "utf8");
+  }
+  return gitignorePath;
+}
 function saveKnowledgeGraph(rootDir, graph) {
   const validated = validateKnowledgeGraph(graph);
+  ensureUcGitignore(rootDir);
   const targetPath = path3.join(getUcDir(rootDir), "knowledge-graph.json");
   writeJsonAtomic(targetPath, validated);
   return targetPath;
@@ -30156,6 +30180,7 @@ function saveMeta(rootDir, meta3) {
   return targetPath;
 }
 function updateConfig(rootDir, updates = {}) {
+  ensureUcGitignore(rootDir);
   const targetPath = path3.join(getUcDir(rootDir), "config.json");
   const existing = readJsonIfExists(targetPath) ?? {};
   const merged = ConfigInfoSchema.parse({

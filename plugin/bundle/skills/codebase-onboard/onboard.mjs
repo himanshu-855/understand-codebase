@@ -7787,14 +7787,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs6 = this.flowScalar(this.type);
+              const fs7 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map2.items.push({ start: start2, key: fs6, sep: [] });
+                map2.items.push({ start: start2, key: fs7, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs6);
+                this.stack.push(fs7);
               } else {
-                Object.assign(it, { key: fs6, sep: [] });
+                Object.assign(it, { key: fs7, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -7922,13 +7922,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs6 = this.flowScalar(this.type);
+              const fs7 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs6, sep: [] });
+                fc.items.push({ start: [], key: fs7, sep: [] });
               else if (it.sep)
-                this.stack.push(fs6);
+                this.stack.push(fs7);
               else
-                Object.assign(it, { key: fs6, sep: [] });
+                Object.assign(it, { key: fs7, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -9829,6 +9829,7 @@ var require_graphology_communities_louvain = __commonJS({
 });
 
 // plugin/skills/codebase-onboard/onboard.mjs
+import fs6 from "node:fs";
 import path6 from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -38637,26 +38638,46 @@ function generateOnboardingGuide(graph) {
 var import_yaml2 = __toESM(require_dist(), 1);
 
 // plugin/skills/codebase-onboard/onboard.mjs
-function runOnboardCli(targetPath = ".") {
+function runOnboardCli(targetPath = ".", outPathOverride) {
   const resolved = path6.resolve(targetPath);
   const ucDir = getUcDir(resolved);
   const graph = readJsonIfExists(path6.join(ucDir, "knowledge-graph.json"));
   if (!graph) {
-    throw new Error(`Missing knowledge-graph.json in ${ucDir}`);
+    throw new Error(`Missing knowledge-graph.json in ${ucDir}. Run /codebase first.`);
   }
   const staleness = checkGraphStaleness(resolved);
-  return { markdown: generateOnboardingGuide(graph), staleness };
+  const markdown = generateOnboardingGuide(graph);
+  const outPath = outPathOverride ? path6.resolve(outPathOverride) : path6.join(ucDir, "onboarding.md");
+  fs6.mkdirSync(path6.dirname(outPath), { recursive: true });
+  fs6.writeFileSync(outPath, `${markdown}
+`, "utf8");
+  return { markdown, outPath, staleness };
 }
 var isMain = process.argv[1] !== void 0 && import.meta.url === pathToFileURL(path6.resolve(process.argv[1])).href;
 if (isMain) {
-  const target = process.argv[2] ?? ".";
-  const { markdown, staleness } = runOnboardCli(target);
-  if (staleness.stale) {
-    console.error(
-      `[understand-codebase] Warning: knowledge graph is stale (${staleness.reason ?? "changes detected"}). Run /codebase to update.`
-    );
+  try {
+    const args2 = process.argv.slice(2);
+    let target = ".";
+    let outOverride;
+    for (let i2 = 0; i2 < args2.length; i2++) {
+      if (args2[i2] === "--out" && args2[i2 + 1]) {
+        outOverride = args2[++i2];
+      } else if (!args2[i2].startsWith("-")) {
+        target = args2[i2];
+      }
+    }
+    const { markdown, outPath, staleness } = runOnboardCli(target, outOverride);
+    if (staleness.stale) {
+      console.error(
+        `[understand-codebase] Warning: knowledge graph is stale (${staleness.reason ?? "changes detected"}). Run /codebase to update.`
+      );
+    }
+    console.log(markdown);
+    console.error(`[understand-codebase] Onboarding guide written to ${outPath}`);
+  } catch (err2) {
+    console.error(err2 instanceof Error ? err2.message : String(err2));
+    process.exit(1);
   }
-  console.log(markdown);
 }
 export {
   runOnboardCli
