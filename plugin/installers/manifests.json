@@ -1,0 +1,64 @@
+{
+  "hosts": {
+    "claude-code": {
+      "name": "Claude Code",
+      "skillsDir": ".claude/skills",
+      "mcpConfigFile": ".mcp.json",
+      "mcpKey": "mcpServers"
+    },
+    "cursor": {
+      "name": "Cursor",
+      "skillsDir": ".cursor/skills",
+      "mcpConfigFile": ".cursor/mcp.json",
+      "mcpKey": "mcpServers"
+    },
+    "copilot": {
+      "name": "GitHub Copilot (VS Code & CLI)",
+      "skillsDir": ".github/skills",
+      "mcpConfigFile": ".vscode/mcp.json",
+      "mcpKey": "servers"
+    },
+    "codex": {
+      "name": "OpenAI Codex CLI",
+      "skillsDir": ".codex/skills",
+      "mcpConfigFile": ".codex/mcp.json",
+      "mcpKey": "mcpServers"
+    },
+    "gemini": {
+      "name": "Gemini CLI",
+      "skillsDir": ".gemini/skills",
+      "mcpConfigFile": ".gemini/settings.json",
+      "mcpKey": "mcpServers"
+    },
+    "opencode": {
+      "name": "OpenCode",
+      "skillsDir": ".opencode/skills",
+      "mcpConfigFile": "opencode.json",
+      "mcpKey": "mcp"
+    },
+    "kiro": {
+      "name": "Kiro",
+      "skillsDir": ".kiro/skills",
+      "mcpConfigFile": ".kiro/settings/mcp.json",
+      "mcpKey": "mcpServers"
+    },
+    "trae": {
+      "name": "Trae",
+      "skillsDir": ".trae/skills",
+      "mcpConfigFile": ".trae/mcp.json",
+      "mcpKey": "mcpServers"
+    },
+    "cline": {
+      "name": "Cline",
+      "skillsDir": ".clinerules/skills",
+      "mcpConfigFile": ".cline/mcp_settings.json",
+      "mcpKey": "mcpServers"
+    },
+    "devin": {
+      "name": "Devin",
+      "skillsDir": ".devin/skills",
+      "mcpConfigFile": ".devin/mcp.json",
+      "mcpKey": "mcpServers"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Understand Codebase">
+  <rect width="48" height="48" rx="12" fill="#252019"/>
+  <path d="M14 13v13a10 10 0 0 0 20 0V13" fill="none" stroke="#dca968" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="14" cy="13" r="5" fill="#6ea8cf"/>
+  <circle cx="34" cy="13" r="5" fill="#7dbb8e"/>
+  <circle cx="24" cy="36" r="5" fill="#b196d6"/>
+</svg>

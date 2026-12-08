@@ -1,0 +1,72 @@
+{
+  "name": "@understand-codebase/core",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
+    "./schema": {
+      "types": "./dist/schema.d.ts",
+      "import": "./dist/schema.js"
+    },
+    "./search": {
+      "types": "./dist/search.d.ts",
+      "import": "./dist/search.js"
+    },
+    "./ignore": {
+      "types": "./dist/ignore.d.ts",
+      "import": "./dist/ignore.js"
+    },
+    "./scanner": {
+      "types": "./dist/scanner.d.ts",
+      "import": "./dist/scanner.js"
+    },
+    "./persistence": {
+      "types": "./dist/persistence.d.ts",
+      "import": "./dist/persistence.js"
+    },
+    "./fingerprints": {
+      "types": "./dist/fingerprints.d.ts",
+      "import": "./dist/fingerprints.js"
+    },
+    "./staleness": {
+      "types": "./dist/staleness.d.ts",
+      "import": "./dist/staleness.js"
+    },
+    "./pathfinder": {
+      "types": "./dist/pathfinder.d.ts",
+      "import": "./dist/pathfinder.js"
+    },
+    "./semantic-search": {
+      "types": "./dist/semantic-search.d.ts",
+      "import": "./dist/semantic-search.js"
+    },
+    "./i18n": {
+      "types": "./dist/i18n.d.ts",
+      "import": "./dist/i18n.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@tree-sitter-grammars/tree-sitter-kotlin": "1.1.0",
+    "@vscode/tree-sitter-wasm": "^0.3.1",
+    "fuse.js": "^7.1.0",
+    "graphology": "^0.26.0",
+    "graphology-communities-louvain": "^2.0.2",
+    "ignore": "^7.0.0",
+    "tree-sitter-scala": "0.24.0",
+    "web-tree-sitter": "^0.26.0",
+    "yaml": "^2.7.0",
+    "zod": "^4.0.0"
+  }
+}

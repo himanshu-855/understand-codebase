@@ -1,0 +1,129 @@
+@import "@fontsource/dm-serif-display/400.css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+:root,
+[data-theme="dark-gold"] {
+  color-scheme: dark;
+  --bg-root: #0a0a0a;
+  --bg-surface: #111111;
+  --bg-panel: #141414;
+  --bg-elevated: #1a1a1a;
+  --accent: #d4a574;
+  --accent-dim: #c9a96e;
+  --accent-bright: #e8c49a;
+  --text-primary: #f5f0eb;
+  --text-secondary: #a39787;
+  --text-muted: #6b5f53;
+  --border-subtle: rgba(212, 165, 116, 0.12);
+  --border-medium: rgba(212, 165, 116, 0.25);
+  --edge-default: rgba(212, 165, 116, 0.3);
+  --edge-dimmed: rgba(212, 165, 116, 0.08);
+}
+
+[data-theme="midnight-slate"] {
+  color-scheme: dark;
+  --bg-root: #0b1020;
+  --bg-surface: #121a2f;
+  --bg-panel: #141e36;
+  --bg-elevated: #18223b;
+  --accent: #22d3ee;
+  --accent-dim: #0891b2;
+  --accent-bright: #67e8f9;
+  --text-primary: #e8eef9;
+  --text-secondary: #93a1bd;
+  --text-muted: #64748b;
+  --border-subtle: rgba(34, 211, 238, 0.14);
+  --border-medium: rgba(34, 211, 238, 0.28);
+  --edge-default: rgba(34, 211, 238, 0.35);
+  --edge-dimmed: rgba(34, 211, 238, 0.08);
+}
+
+[data-theme="high-contrast"] {
+  color-scheme: light;
+  --bg-root: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-panel: #f1f5f9;
+  --bg-elevated: #ffffff;
+  --accent: #0f766e;
+  --accent-dim: #115e59;
+  --accent-bright: #14b8a6;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --border-subtle: rgba(15, 23, 42, 0.14);
+  --border-medium: rgba(15, 23, 42, 0.28);
+  --edge-default: rgba(15, 118, 110, 0.45);
+  --edge-dimmed: rgba(15, 23, 42, 0.1);
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-root);
+  color: var(--text-primary);
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-serif-heading {
+  font-family: "DM Serif Display", Georgia, serif;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+.react-flow__node {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+}
+
+.react-flow__edge {
+  transition: opacity 160ms ease;
+}
+
+/* Dark theme overrides for @xyflow/react controls and minimap */
+.react-flow__controls {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.react-flow__controls-button {
+  background-color: var(--bg-surface) !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  color: var(--text-primary) !important;
+  fill: var(--text-primary) !important;
+}
+
+.react-flow__controls-button:hover {
+  background-color: var(--bg-elevated) !important;
+}
+
+.react-flow__controls-button svg {
+  fill: var(--text-primary) !important;
+}
+
+.react-flow__minimap {
+  background-color: var(--bg-surface) !important;
+  border: 1px solid var(--border-medium);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.react-flow__attribution {
+  background: rgba(10, 10, 10, 0.75) !important;
+  color: var(--text-muted) !important;
+}

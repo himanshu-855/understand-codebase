@@ -1,0 +1,3 @@
+packages:
+  - "plugin/packages/*"
+  - "homepage"

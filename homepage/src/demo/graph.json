@@ -1,0 +1,327 @@
+{
+  "version": "1.0.0",
+  "project": {
+    "name": "food-order-demo",
+    "languages": [
+      "TypeScript"
+    ],
+    "frameworks": [
+      "React",
+      "Express"
+    ],
+    "description": "A made-up food ordering app, small enough to explore in a minute.",
+    "analyzedAt": "2026-12-08T00:00:00.000Z",
+    "gitCommitHash": "sample"
+  },
+  "nodes": [
+    {
+      "id": "file:src/ui/MenuPage.tsx",
+      "type": "file",
+      "name": "MenuPage.tsx",
+      "filePath": "src/ui/MenuPage.tsx",
+      "summary": "Lists dishes and lets a customer add them to the cart.",
+      "tags": [],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:src/ui/CartPanel.tsx",
+      "type": "file",
+      "name": "CartPanel.tsx",
+      "filePath": "src/ui/CartPanel.tsx",
+      "summary": "Shows the cart and starts checkout.",
+      "tags": [],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:src/ui/OrderStatus.tsx",
+      "type": "file",
+      "name": "OrderStatus.tsx",
+      "filePath": "src/ui/OrderStatus.tsx",
+      "summary": "Follows an order after it is paid.",
+      "tags": [],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:src/api/server.ts",
+      "type": "file",
+      "name": "server.ts",
+      "filePath": "src/api/server.ts",
+      "summary": "Starts the web server and connects the routes.",
+      "tags": [],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:src/api/menu.ts",
+      "type": "file",
+      "name": "menu.ts",
+      "filePath": "src/api/menu.ts",
+      "summary": "Returns the menu to the interface.",
+      "tags": [],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:src/api/orders.ts",
+      "type": "file",
+      "name": "orders.ts",
+      "filePath": "src/api/orders.ts",
+      "summary": "Accepts orders and reports their status.",
+      "tags": [],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:src/services/cart.ts",
+      "type": "file",
+      "name": "cart.ts",
+      "filePath": "src/services/cart.ts",
+      "summary": "Adds, removes and totals cart items.",
+      "tags": [],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:src/services/checkout.ts",
+      "type": "file",
+      "name": "checkout.ts",
+      "filePath": "src/services/checkout.ts",
+      "summary": "Turns a cart into a paid order and undoes it if payment fails.",
+      "tags": [],
+      "complexity": "complex"
+    },
+    {
+      "id": "file:src/services/payments.ts",
+      "type": "file",
+      "name": "payments.ts",
+      "filePath": "src/services/payments.ts",
+      "summary": "Talks to the payment provider.",
+      "tags": [],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:src/services/notify.ts",
+      "type": "file",
+      "name": "notify.ts",
+      "filePath": "src/services/notify.ts",
+      "summary": "Emails the receipt.",
+      "tags": [],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:src/store/menu.ts",
+      "type": "file",
+      "name": "menu.ts",
+      "filePath": "src/store/menu.ts",
+      "summary": "Stores dishes and prices.",
+      "tags": [],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:src/store/orders.ts",
+      "type": "file",
+      "name": "orders.ts",
+      "filePath": "src/store/orders.ts",
+      "summary": "Saves orders and their status.",
+      "tags": [],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:src/store/db.ts",
+      "type": "file",
+      "name": "db.ts",
+      "filePath": "src/store/db.ts",
+      "summary": "Opens the database connection.",
+      "tags": [],
+      "complexity": "simple"
+    }
+  ],
+  "edges": [
+    {
+      "source": "file:src/ui/MenuPage.tsx",
+      "target": "file:src/api/menu.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/ui/CartPanel.tsx",
+      "target": "file:src/api/orders.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/ui/OrderStatus.tsx",
+      "target": "file:src/api/orders.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/api/server.ts",
+      "target": "file:src/api/menu.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/api/server.ts",
+      "target": "file:src/api/orders.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/api/menu.ts",
+      "target": "file:src/store/menu.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/api/orders.ts",
+      "target": "file:src/services/checkout.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/api/orders.ts",
+      "target": "file:src/store/orders.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/services/checkout.ts",
+      "target": "file:src/services/cart.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/services/checkout.ts",
+      "target": "file:src/services/payments.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/services/checkout.ts",
+      "target": "file:src/store/orders.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/services/checkout.ts",
+      "target": "file:src/services/notify.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/services/cart.ts",
+      "target": "file:src/store/menu.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/store/menu.ts",
+      "target": "file:src/store/db.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:src/store/orders.ts",
+      "target": "file:src/store/db.ts",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    }
+  ],
+  "layers": [
+    {
+      "id": "ui",
+      "name": "Interface",
+      "description": "The screens a customer sees.",
+      "nodeIds": [
+        "file:src/ui/MenuPage.tsx",
+        "file:src/ui/CartPanel.tsx",
+        "file:src/ui/OrderStatus.tsx"
+      ]
+    },
+    {
+      "id": "api",
+      "name": "API",
+      "description": "Receives requests from the shop and checks them.",
+      "nodeIds": [
+        "file:src/api/server.ts",
+        "file:src/api/menu.ts",
+        "file:src/api/orders.ts"
+      ]
+    },
+    {
+      "id": "service",
+      "name": "Services",
+      "description": "The business rules: carts, orders, payments.",
+      "nodeIds": [
+        "file:src/services/cart.ts",
+        "file:src/services/checkout.ts",
+        "file:src/services/payments.ts",
+        "file:src/services/notify.ts"
+      ]
+    },
+    {
+      "id": "data",
+      "name": "Data",
+      "description": "Reads and writes what the shop remembers.",
+      "nodeIds": [
+        "file:src/store/menu.ts",
+        "file:src/store/orders.ts",
+        "file:src/store/db.ts"
+      ]
+    }
+  ],
+  "tour": [
+    {
+      "order": 1,
+      "title": "Start at the server",
+      "description": "Everything the shop can do is connected here. Read it first to see the doors into the app.",
+      "nodeIds": [
+        "file:src/api/server.ts"
+      ]
+    },
+    {
+      "order": 2,
+      "title": "Follow an order in",
+      "description": "The orders route checks a request and hands it to checkout.",
+      "nodeIds": [
+        "file:src/api/orders.ts"
+      ]
+    },
+    {
+      "order": 3,
+      "title": "The heart of the app",
+      "description": "Checkout totals the cart, takes payment, saves the order and sends the receipt.",
+      "nodeIds": [
+        "file:src/services/checkout.ts"
+      ]
+    },
+    {
+      "order": 4,
+      "title": "Where money moves",
+      "description": "Only this file knows about the payment provider, so swapping providers changes one file.",
+      "nodeIds": [
+        "file:src/services/payments.ts"
+      ]
+    },
+    {
+      "order": 5,
+      "title": "What gets remembered",
+      "description": "Orders and their status are saved here.",
+      "nodeIds": [
+        "file:src/store/orders.ts"
+      ]
+    }
+  ]
+}

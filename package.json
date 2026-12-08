@@ -1,0 +1,21 @@
+{
+  "name": "understand-codebase",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Interactive knowledge graph plugin for AI coding tools",
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "test": "vitest run",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.21.0",
+    "@types/node": "^22.13.5",
+    "eslint": "^9.21.0",
+    "playwright": "^1.65.2",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.25.0",
+    "vitest": "^3.0.7"
+  }
+}

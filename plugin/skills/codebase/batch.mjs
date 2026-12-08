@@ -1,0 +1,42 @@
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import {
+  createBatches,
+  getUcDir,
+  readJsonIfExists,
+  writeJsonAtomic,
+} from "../../packages/core/dist/index.js";
+
+export function runBatchCli(targetPath = ".") {
+  const resolved = path.resolve(targetPath);
+  const ucDir = getUcDir(resolved);
+  const graphPath = path.join(ucDir, "knowledge-graph.json");
+  const graph = readJsonIfExists(graphPath);
+  if (!graph) {
+    throw new Error(`Missing knowledge-graph.json at ${graphPath}. Run scan.mjs first.`);
+  }
+
+  const plan = createBatches(graph);
+  const outPath = path.join(ucDir, "intermediate", "batches.json");
+  writeJsonAtomic(outPath, plan);
+  return { plan, outPath };
+}
+
+const isMain =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isMain) {
+  try {
+    const target = process.argv[2] ?? ".";
+    if (!fs.existsSync(target)) {
+      throw new Error(`Target directory not found: ${target}`);
+    }
+    const { plan, outPath } = runBatchCli(target);
+    console.log(`Created ${plan.batches.length} batches for ${plan.totalFiles} files -> ${outPath}`);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
