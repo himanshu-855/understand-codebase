@@ -1,5 +1,9 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { UndirectedGraph } from "graphology";
 import louvain from "graphology-communities-louvain";
+import { readJsonIfExists, writeJsonAtomic } from "./persistence.js";
 import type { KnowledgeGraph } from "./types.js";
 
 export interface FileBatch {
@@ -148,4 +152,77 @@ export function createBatches(
     totalFiles: fileNodes.length,
     batches,
   };
+}
+
+export function computeBatchHash(
+  rootDir: string,
+  batch: Pick<FileBatch, "filePaths" | "nodeIds">
+): string {
+  const hash = crypto.createHash("sha256");
+  for (const nid of [...batch.nodeIds].sort()) {
+    hash.update(`node:${nid}\0`);
+  }
+  for (const fp of [...batch.filePaths].sort()) {
+    const abs = path.join(rootDir, fp);
+    hash.update(`file:${fp}\0`);
+    if (fs.existsSync(abs)) {
+      hash.update(fs.readFileSync(abs));
+    }
+    hash.update("\0");
+  }
+  return hash.digest("hex");
+}
+
+export function reconcileBatchArtifacts(
+  rootDir: string,
+  interDir: string,
+  batches: FileBatch[]
+): FileBatch[] {
+  fs.mkdirSync(interDir, { recursive: true });
+  const withHashes = batches.map((b) => ({
+    ...b,
+    batchHash: computeBatchHash(rootDir, b),
+  }));
+
+  const prevBatches = readJsonIfExists<{ batches?: FileBatch[] }>(
+    path.join(interDir, "batches.json")
+  );
+  const prevHashByBatchId = new Map<string, string>();
+  for (const pb of prevBatches?.batches ?? []) {
+    if (pb.batchId && pb.batchHash) {
+      prevHashByBatchId.set(pb.batchId, pb.batchHash);
+    }
+  }
+
+  const statePath = path.join(interDir, "batch-state.json");
+  const prevState = readJsonIfExists<{
+    retries?: Record<string, number>;
+    completedHashes?: Record<string, string>;
+  }>(statePath);
+  const retries: Record<string, number> = { ...(prevState?.retries ?? {}) };
+  const completedHashes: Record<string, string> = {
+    ...(prevState?.completedHashes ?? {}),
+  };
+
+  for (const b of withHashes) {
+    const batchFile = path.join(interDir, `${b.batchId}.json`);
+    const recordedHash =
+      completedHashes[b.batchId] ?? prevHashByBatchId.get(b.batchId);
+
+    if (fs.existsSync(batchFile)) {
+      if (recordedHash && recordedHash === b.batchHash) {
+        completedHashes[b.batchId] = b.batchHash;
+      } else {
+        fs.rmSync(batchFile, { force: true });
+        delete retries[b.batchId];
+        delete completedHashes[b.batchId];
+      }
+    } else {
+      delete retries[b.batchId];
+      delete completedHashes[b.batchId];
+    }
+  }
+
+  writeJsonAtomic(statePath, { retries, completedHashes });
+  return withHashes;
 }

@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,28 +8,13 @@ import {
   getUcDir,
   loadFingerprints,
   readJsonIfExists,
+  reconcileBatchArtifacts,
   saveFingerprints,
   saveKnowledgeGraph,
   saveMeta,
   updateConfig,
   writeJsonAtomic,
 } from "../../packages/core/dist/index.js";
-
-function computeBatchHash(rootDir, batch) {
-  const hash = crypto.createHash("sha256");
-  for (const nid of [...batch.nodeIds].sort()) {
-    hash.update(`node:${nid}\0`);
-  }
-  for (const fp of [...batch.filePaths].sort()) {
-    const abs = path.join(rootDir, fp);
-    hash.update(`file:${fp}\0`);
-    if (fs.existsSync(abs)) {
-      hash.update(fs.readFileSync(abs));
-    }
-    hash.update("\0");
-  }
-  return hash.digest("hex");
-}
 
 function clearOldIntermediate(interDir) {
   if (!fs.existsSync(interDir)) return;
@@ -136,7 +120,7 @@ export async function runPreflight(targetPath = ".", options = {}) {
   const fullBatchPlan = createBatches(graph);
   const affectedSet = new Set(plan.affectedFiles);
   const nodesById = new Map(graph.nodes.map((n) => [n.id, n]));
-  const filteredBatches = (
+  const rawFilteredBatches =
     plan.action === "full"
       ? fullBatchPlan.batches
       : fullBatchPlan.batches
@@ -149,37 +133,13 @@ export async function runPreflight(targetPath = ".", options = {}) {
             });
             return { ...b, filePaths, nodeIds };
           })
-          .filter((b) => b.filePaths.length > 0)
-  ).map((b) => ({
-    ...b,
-    batchHash: computeBatchHash(resolved, b),
-  }));
+          .filter((b) => b.filePaths.length > 0);
 
-  // Invalidate any stale batch-*.json whose hash no longer matches the current batch
-  const statePath = path.join(interDir, "batch-state.json");
-  const prevState = readJsonIfExists(statePath);
-  if (prevState && typeof prevState === "object") {
-    const retries = prevState.retries ?? {};
-    const completedHashes = prevState.completedHashes ?? {};
-    for (const b of filteredBatches) {
-      if (completedHashes[b.batchId] !== b.batchHash) {
-        const staleBatchFile = path.join(interDir, `${b.batchId}.json`);
-        if (fs.existsSync(staleBatchFile)) {
-          fs.rmSync(staleBatchFile, { force: true });
-        }
-        delete retries[b.batchId];
-        delete completedHashes[b.batchId];
-      }
-    }
-    writeJsonAtomic(statePath, { retries, completedHashes });
-  } else {
-    for (const b of filteredBatches) {
-      const staleBatchFile = path.join(interDir, `${b.batchId}.json`);
-      if (fs.existsSync(staleBatchFile)) {
-        fs.rmSync(staleBatchFile, { force: true });
-      }
-    }
-  }
+  const filteredBatches = reconcileBatchArtifacts(
+    resolved,
+    interDir,
+    rawFilteredBatches
+  );
 
   writeJsonAtomic(path.join(interDir, "batches.json"), {
     totalFiles: filteredBatches.reduce((acc, b) => acc + b.filePaths.length, 0),

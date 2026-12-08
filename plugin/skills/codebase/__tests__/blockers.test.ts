@@ -164,4 +164,97 @@ describe("FIX_REQUEST Blockers", () => {
     expect(updated.mcpServers.other).toBeDefined();
     expect(updated.mcpServers["understand-codebase"]).toBeDefined();
   });
+
+  it("Blocker 1 (SKILL.md order): preflight -> scan -> batch -> check-batches preserves 3/5 completed batches, redoes changed, and --full redoes all 5", () => {
+    const preflightScript = path.join(REPO_ROOT, "plugin", "skills", "codebase", "preflight.mjs");
+    const scanScript = path.join(REPO_ROOT, "plugin", "skills", "codebase", "scan.mjs");
+    const batchScript = path.join(REPO_ROOT, "plugin", "skills", "codebase", "batch.mjs");
+
+    const proj = makeTempDir("uc-b1-order-");
+    fs.mkdirSync(path.join(proj, "src"), { recursive: true });
+    // Create 5 disconnected 3-file groups = 5 batches
+    for (let g = 0; g < 5; g++) {
+      fs.writeFileSync(
+        path.join(proj, "src", `g${g}a.ts`),
+        `import { fn${g}b } from "./g${g}b";\nexport function fn${g}a() { return fn${g}b(); }\n`
+      );
+      fs.writeFileSync(
+        path.join(proj, "src", `g${g}b.ts`),
+        `import { fn${g}c } from "./g${g}c";\nexport function fn${g}b() { return fn${g}c(); }\n`
+      );
+      fs.writeFileSync(
+        path.join(proj, "src", `g${g}c.ts`),
+        `export function fn${g}c() { return ${g}; }\n`
+      );
+    }
+
+    // Run 1: SKILL.md order: preflight -> scan -> batch -> check-batches --mark-dispatched
+    execFileSync(process.execPath, [preflightScript, proj], { encoding: "utf8" });
+    execFileSync(process.execPath, [scanScript, proj], { encoding: "utf8" });
+    execFileSync(process.execPath, [batchScript, proj], { encoding: "utf8" });
+    const chk1 = spawnSync(process.execPath, [checkBatchesScript, proj, "--mark-dispatched"], {
+      encoding: "utf8",
+    });
+    expect(chk1.status).toBe(0);
+
+    const batchesPlan = JSON.parse(
+      fs.readFileSync(path.join(proj, ".uc", "intermediate", "batches.json"), "utf8")
+    ) as { batches: Array<{ batchId: string; filePaths: string[]; nodeIds: string[] }> };
+    expect(batchesPlan.batches.length).toBe(5);
+
+    // Write results for 3 of 5 batches (interrupted before batches 4 & 5)
+    for (let i = 0; i < 3; i++) {
+      const b = batchesPlan.batches[i];
+      fs.writeFileSync(
+        path.join(proj, ".uc", "intermediate", `${b.batchId}.json`),
+        JSON.stringify({
+          batchId: b.batchId,
+          nodeUpdates: b.nodeIds.map((id) => ({
+            id,
+            summary: `Summary for ${id}`,
+            tags: ["core"],
+            complexity: "simple",
+          })),
+        })
+      );
+    }
+
+    // Run 2 (no changes, interrupted rerun): SKILL.md order again
+    execFileSync(process.execPath, [preflightScript, proj], { encoding: "utf8" });
+    execFileSync(process.execPath, [scanScript, proj], { encoding: "utf8" });
+    execFileSync(process.execPath, [batchScript, proj], { encoding: "utf8" });
+    const chk2 = spawnSync(process.execPath, [checkBatchesScript, proj, "--mark-dispatched"], {
+      encoding: "utf8",
+    });
+    expect(chk2.status).toBe(0);
+    const res2 = JSON.parse(chk2.stdout) as { completed: string[]; pending: string[] };
+    expect(res2.completed).toEqual(batchesPlan.batches.slice(0, 3).map((b) => b.batchId));
+    expect(res2.pending).toEqual(batchesPlan.batches.slice(3).map((b) => b.batchId));
+
+    // Run 3: modify one file in batch 2 -> batch 2 must be redone, batches 1 & 3 kept
+    const b2File = batchesPlan.batches[1].filePaths[0];
+    fs.appendFileSync(path.join(proj, b2File), "\nexport function extraChanged() { return 99; }\n");
+    execFileSync(process.execPath, [preflightScript, proj], { encoding: "utf8" });
+    execFileSync(process.execPath, [scanScript, proj], { encoding: "utf8" });
+    execFileSync(process.execPath, [batchScript, proj], { encoding: "utf8" });
+    const chk3 = spawnSync(process.execPath, [checkBatchesScript, proj, "--mark-dispatched"], {
+      encoding: "utf8",
+    });
+    expect(chk3.status).toBe(0);
+    const res3 = JSON.parse(chk3.stdout) as { completed: string[]; pending: string[] };
+    expect(res3.completed).toEqual([batchesPlan.batches[0].batchId, batchesPlan.batches[2].batchId]);
+    expect(res3.pending).toContain(batchesPlan.batches[1].batchId);
+
+    // Run 4: --full must redo all 5
+    execFileSync(process.execPath, [preflightScript, proj, "--full"], { encoding: "utf8" });
+    execFileSync(process.execPath, [scanScript, proj], { encoding: "utf8" });
+    execFileSync(process.execPath, [batchScript, proj], { encoding: "utf8" });
+    const chk4 = spawnSync(process.execPath, [checkBatchesScript, proj, "--mark-dispatched"], {
+      encoding: "utf8",
+    });
+    expect(chk4.status).toBe(0);
+    const res4 = JSON.parse(chk4.stdout) as { completed: string[]; pending: string[] };
+    expect(res4.completed).toEqual([]);
+    expect(res4.pending).toEqual(batchesPlan.batches.map((b) => b.batchId));
+  }, 30000);
 });

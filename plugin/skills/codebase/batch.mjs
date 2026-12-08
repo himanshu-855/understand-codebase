@@ -5,6 +5,7 @@ import {
   createBatches,
   getUcDir,
   readJsonIfExists,
+  reconcileBatchArtifacts,
   writeJsonAtomic,
 } from "../../packages/core/dist/index.js";
 
@@ -18,9 +19,12 @@ export function runBatchCli(targetPath = ".") {
   }
 
   const plan = createBatches(graph);
-  const outPath = path.join(ucDir, "intermediate", "batches.json");
-  writeJsonAtomic(outPath, plan);
-  return { plan, outPath };
+  const interDir = path.join(ucDir, "intermediate");
+  const batches = reconcileBatchArtifacts(resolved, interDir, plan.batches);
+  const outPath = path.join(interDir, "batches.json");
+  const finalPlan = { ...plan, batches };
+  writeJsonAtomic(outPath, finalPlan);
+  return { plan: finalPlan, outPath };
 }
 
 const isMain =
