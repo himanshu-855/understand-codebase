@@ -81,8 +81,12 @@ try {
   $repoRoot = $SourceDir
   if ($Action -ne "uninstall" -and -not $repoRoot) {
     $tmpClone = Join-Path ([System.IO.Path]::GetTempPath()) ("uc-install-" + [System.Guid]::NewGuid().ToString("N"))
-    & git clone --depth 1 $RepoUrl $tmpClone 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & git clone --quiet --depth 1 $RepoUrl $tmpClone 2>&1 | Out-Null
+    $cloneExit = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap
+    if ($cloneExit -ne 0) {
       Fail-Clean "Failed to clone $RepoUrl. Check your network connection or Git access and re-run."
     }
     $repoRoot = $tmpClone
