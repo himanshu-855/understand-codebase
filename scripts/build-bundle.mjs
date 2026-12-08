@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { computePluginSourceHash } from "./check-bundle.mjs";
 
 const require = createRequire(import.meta.url);
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
@@ -159,7 +160,13 @@ async function main() {
   );
   copyWasmFiles();
 
-  // Strip shebangs from bundled files if needed so Vite/Vitest imports never trip
+  // Write deterministic sourceHash manifest for check-bundle.mjs
+  fs.writeFileSync(
+    path.join(BUNDLE_DIR, "bundle-manifest.json"),
+    `${JSON.stringify({ sourceHash: computePluginSourceHash() }, null, 2)}\n`,
+    "utf8"
+  );
+
   console.log(`Self-contained plugin bundle written to ${BUNDLE_DIR}`);
 }
 

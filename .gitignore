@@ -3,3 +3,5 @@ dist/
 .uc/
 .env
 *.tsbuildinfo
+verification/
+uc-test-kit.zip
