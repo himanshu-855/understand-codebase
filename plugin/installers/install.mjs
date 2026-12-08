@@ -31,9 +31,10 @@ function copyDirRecursive(src, dest) {
 
 function rewriteSkillPaths(content, installedBundleDir) {
   const normalizedBundle = installedBundleDir.replace(/\\/g, "/");
-  return content
-    .replaceAll("<plugin-root>/skills/", `${normalizedBundle}/skills/`)
-    .replaceAll("plugin/skills/", `${normalizedBundle}/skills/`);
+  return content.replace(
+    /"?(?:<plugin-root>|plugin)\/skills\/([^\s"`)]+)"?/g,
+    `"${normalizedBundle}/skills/$1"`
+  );
 }
 
 export function installForHost(hostId, options = {}) {
@@ -115,26 +116,49 @@ export function installForHost(hostId, options = {}) {
   }
 
   actions.push({ type: "write-mcp-config", path: mcpPath, key: host.mcpKey });
+  let mcpManualEntry;
   if (!dryRun) {
-    let existing = {};
-    if (fs.existsSync(mcpPath)) {
-      try {
-        existing = JSON.parse(fs.readFileSync(mcpPath, "utf8"));
-      } catch {
-        existing = {};
-      }
-    }
-    const bucket =
-      existing[host.mcpKey] && typeof existing[host.mcpKey] === "object"
-        ? existing[host.mcpKey]
-        : {};
-    bucket["understand-codebase"] = {
+    const serverEntry = {
       command: "node",
       args: [mcpServerEntry],
     };
-    existing[host.mcpKey] = bucket;
-    fs.mkdirSync(path.dirname(mcpPath), { recursive: true });
-    fs.writeFileSync(mcpPath, `${JSON.stringify(existing, null, 2)}\n`, "utf8");
+    let existing = {};
+    let parseFailed = false;
+    if (fs.existsSync(mcpPath)) {
+      const rawCfg = fs.readFileSync(mcpPath, "utf8");
+      try {
+        const parsed = JSON.parse(rawCfg);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          existing = parsed;
+        } else {
+          parseFailed = true;
+        }
+      } catch {
+        parseFailed = true;
+      }
+      if (parseFailed) {
+        mcpManualEntry = {
+          path: mcpPath,
+          key: host.mcpKey,
+          entry: { "understand-codebase": serverEntry },
+        };
+        console.error(
+          `[understand-codebase] Left existing ${mcpPath} untouched because it could not be parsed as strict JSON. Add this under "${host.mcpKey}":\n${JSON.stringify(mcpManualEntry.entry, null, 2)}`
+        );
+      } else {
+        fs.copyFileSync(mcpPath, `${mcpPath}.bak`);
+      }
+    }
+    if (!parseFailed) {
+      const bucket =
+        existing[host.mcpKey] && typeof existing[host.mcpKey] === "object"
+          ? existing[host.mcpKey]
+          : {};
+      bucket["understand-codebase"] = serverEntry;
+      existing[host.mcpKey] = bucket;
+      fs.mkdirSync(path.dirname(mcpPath), { recursive: true });
+      fs.writeFileSync(mcpPath, `${JSON.stringify(existing, null, 2)}\n`, "utf8");
+    }
   }
 
   return {
@@ -146,6 +170,7 @@ export function installForHost(hostId, options = {}) {
     dryRun,
     skillsInstalled: skillDirs,
     mcpConfigPath: mcpPath,
+    mcpManualEntry,
     actions,
   };
 }

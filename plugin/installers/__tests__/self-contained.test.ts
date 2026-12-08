@@ -73,6 +73,37 @@ describe("self-contained Antigravity installation", () => {
       [path.join(installedBundleDir, "skills", "codebase", "batch.mjs"), trapCopy],
       { cwd: trapCopy, encoding: "utf8" }
     );
+
+    // Populate summaries for each batch (simulating the AI analyzer step) before merge + validate
+    const interDir = path.join(trapCopy, ".uc", "intermediate");
+    const batches = JSON.parse(fs.readFileSync(path.join(interDir, "batches.json"), "utf8")) as {
+      batches: Array<{ batchId: string; nodeIds: string[] }>;
+    };
+    const graphJson = JSON.parse(
+      fs.readFileSync(path.join(trapCopy, ".uc", "knowledge-graph.json"), "utf8")
+    ) as { nodes: Array<{ id: string }> };
+    const allNodeIds = new Set(graphJson.nodes.map((n) => n.id));
+    const covered = new Set<string>();
+    for (const b of batches.batches) {
+      const nodeUpdates = b.nodeIds.map((id) => {
+        covered.add(id);
+        return { id, summary: `Summary for ${id}`, tags: ["trap"], complexity: "simple" };
+      });
+      // Ensure symbol nodes inside batch files also get summaries
+      if (b === batches.batches[0]) {
+        for (const nid of allNodeIds) {
+          if (!covered.has(nid)) {
+            nodeUpdates.push({ id: nid, summary: `Summary for ${nid}`, tags: ["trap"], complexity: "simple" });
+            covered.add(nid);
+          }
+        }
+      }
+      fs.writeFileSync(
+        path.join(interDir, `${b.batchId}.json`),
+        JSON.stringify({ batchId: b.batchId, nodeUpdates })
+      );
+    }
+
     execFileSync(
       process.execPath,
       [path.join(installedBundleDir, "skills", "codebase", "merge.mjs"), trapCopy],

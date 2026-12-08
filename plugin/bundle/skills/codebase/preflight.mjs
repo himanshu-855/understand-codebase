@@ -9829,6 +9829,7 @@ var require_graphology_communities_louvain = __commonJS({
 });
 
 // plugin/skills/codebase/preflight.mjs
+import crypto3 from "node:crypto";
 import fs10 from "node:fs";
 import path9 from "node:path";
 import { pathToFileURL } from "node:url";
@@ -40126,6 +40127,38 @@ var BatchOutputSchema = external_exports.object({
 var import_yaml2 = __toESM(require_dist(), 1);
 
 // plugin/skills/codebase/preflight.mjs
+function computeBatchHash(rootDir, batch) {
+  const hash2 = crypto3.createHash("sha256");
+  for (const nid of [...batch.nodeIds].sort()) {
+    hash2.update(`node:${nid}\0`);
+  }
+  for (const fp of [...batch.filePaths].sort()) {
+    const abs = path9.join(rootDir, fp);
+    hash2.update(`file:${fp}\0`);
+    if (fs10.existsSync(abs)) {
+      hash2.update(fs10.readFileSync(abs));
+    }
+    hash2.update("\0");
+  }
+  return hash2.digest("hex");
+}
+function clearOldIntermediate(interDir) {
+  if (!fs10.existsSync(interDir)) return;
+  const staleExact = /* @__PURE__ */ new Set([
+    "batch-state.json",
+    "layers.json",
+    "tour.json",
+    "project-description.json",
+    "code-lessons.json",
+    "merged-graph.json",
+    "merge-warnings.json"
+  ]);
+  for (const entry of fs10.readdirSync(interDir)) {
+    if (staleExact.has(entry) || entry.startsWith("batch-") && entry.endsWith(".json")) {
+      fs10.rmSync(path9.join(interDir, entry), { force: true });
+    }
+  }
+}
 async function runPreflight(targetPath = ".", options = {}) {
   const resolved = path9.resolve(targetPath);
   const ucDir = getUcDir(resolved);
@@ -40186,11 +40219,14 @@ async function runPreflight(targetPath = ".", options = {}) {
   ensureConfig(resolved);
   const interDir = path9.join(ucDir, "intermediate");
   fs10.mkdirSync(interDir, { recursive: true });
+  if (fullFlag) {
+    clearOldIntermediate(interDir);
+  }
   writeJsonAtomic(path9.join(interDir, "incremental-plan.json"), plan);
   const fullBatchPlan = createBatches(graph);
   const affectedSet = new Set(plan.affectedFiles);
   const nodesById = new Map(graph.nodes.map((n) => [n.id, n]));
-  const filteredBatches = plan.action === "full" ? fullBatchPlan.batches : fullBatchPlan.batches.map((b) => {
+  const filteredBatches = (plan.action === "full" ? fullBatchPlan.batches : fullBatchPlan.batches.map((b) => {
     const filePaths = b.filePaths.filter((fp) => affectedSet.has(fp));
     const fileSet = new Set(filePaths);
     const nodeIds = b.nodeIds.filter((id) => {
@@ -40198,7 +40234,34 @@ async function runPreflight(targetPath = ".", options = {}) {
       return node2?.filePath ? fileSet.has(node2.filePath) : false;
     });
     return { ...b, filePaths, nodeIds };
-  }).filter((b) => b.filePaths.length > 0);
+  }).filter((b) => b.filePaths.length > 0)).map((b) => ({
+    ...b,
+    batchHash: computeBatchHash(resolved, b)
+  }));
+  const statePath = path9.join(interDir, "batch-state.json");
+  const prevState = readJsonIfExists(statePath);
+  if (prevState && typeof prevState === "object") {
+    const retries = prevState.retries ?? {};
+    const completedHashes = prevState.completedHashes ?? {};
+    for (const b of filteredBatches) {
+      if (completedHashes[b.batchId] !== b.batchHash) {
+        const staleBatchFile = path9.join(interDir, `${b.batchId}.json`);
+        if (fs10.existsSync(staleBatchFile)) {
+          fs10.rmSync(staleBatchFile, { force: true });
+        }
+        delete retries[b.batchId];
+        delete completedHashes[b.batchId];
+      }
+    }
+    writeJsonAtomic(statePath, { retries, completedHashes });
+  } else {
+    for (const b of filteredBatches) {
+      const staleBatchFile = path9.join(interDir, `${b.batchId}.json`);
+      if (fs10.existsSync(staleBatchFile)) {
+        fs10.rmSync(staleBatchFile, { force: true });
+      }
+    }
+  }
   writeJsonAtomic(path9.join(interDir, "batches.json"), {
     totalFiles: filteredBatches.reduce((acc, b) => acc + b.filePaths.length, 0),
     batches: filteredBatches

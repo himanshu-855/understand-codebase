@@ -7,6 +7,7 @@ export interface FileBatch {
   communityId: number;
   filePaths: string[];
   nodeIds: string[];
+  batchHash?: string;
 }
 
 export interface BatchPlan {

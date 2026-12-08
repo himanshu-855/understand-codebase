@@ -75,6 +75,24 @@ describe("Phase 3 integrity & security guarantees", () => {
             type: "concept",
           },
           {
+            id: "file:src/util.ts",
+            summary: "Utility helpers.",
+            tags: ["util"],
+            complexity: "simple",
+          },
+          {
+            id: "function:src/main.ts:run",
+            summary: "Entrypoint function.",
+            tags: ["entry"],
+            complexity: "simple",
+          },
+          {
+            id: "function:src/util.ts:helper",
+            summary: "Helper function.",
+            tags: ["util"],
+            complexity: "simple",
+          },
+          {
             id: "file:src/invented-file.ts",
             summary: "Invented file path",
             tags: ["fake"],
@@ -231,6 +249,16 @@ describe("Phase 3 integrity & security guarantees", () => {
 
     execFileSync(process.execPath, [scanScript, dir], { encoding: "utf8" });
     execFileSync(process.execPath, [batchScript, dir], { encoding: "utf8" });
+    fs.writeFileSync(
+      path.join(dir, ".uc", "intermediate", "batch-001.json"),
+      JSON.stringify({
+        batchId: "batch-001",
+        nodeUpdates: [
+          { id: "file:src/injected.ts", summary: "Safe module.", tags: [] },
+          { id: "function:src/injected.ts:safeFn", summary: "Returns 1.", tags: [] },
+        ],
+      })
+    );
     execFileSync(nodeCmd, [mergeScript, dir], { encoding: "utf8" });
     execFileSync(process.execPath, [validateScript, dir], { encoding: "utf8" });
 

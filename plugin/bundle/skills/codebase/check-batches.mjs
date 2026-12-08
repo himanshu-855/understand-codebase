@@ -38205,7 +38205,12 @@ function inspectBatchProgress(ucDir) {
     throw new Error(`Missing batch plan at ${batchesPath}`);
   }
   const statePath = path2.join(intermediateDir, "batch-state.json");
-  const state = readJsonIfExists(statePath) ?? { retries: {} };
+  const state = readJsonIfExists(statePath) ?? {
+    retries: {},
+    completedHashes: {}
+  };
+  const completedHashes = state.completedHashes ?? {};
+  state.completedHashes = completedHashes;
   const completed = [];
   const pending = [];
   const retry = [];
@@ -38256,6 +38261,22 @@ function inspectBatchProgress(ucDir) {
         reports.push(`Batch ${batch.batchId} failed: invalid batch schema after retry (${msg}).`);
       }
       continue;
+    }
+    if (batch.batchHash) {
+      const priorHash = completedHashes[batch.batchId];
+      if (priorHash && priorHash !== batch.batchHash) {
+        pending.push(batch);
+        reports.push(`Batch ${batch.batchId} hash changed (${priorHash.slice(0, 8)} -> ${batch.batchHash.slice(0, 8)}) \u2014 scheduling re-analysis.`);
+        continue;
+      }
+      const updatedIds = new Set(validated.data.nodeUpdates.filter((u) => u.summary.trim().length > 0).map((u) => u.id));
+      const missingNodes = batch.nodeIds.filter((nid) => !updatedIds.has(nid));
+      if (missingNodes.length > 0) {
+        pending.push(batch);
+        reports.push(`Batch ${batch.batchId} is missing summaries for ${missingNodes.length} node(s) \u2014 scheduling re-analysis.`);
+        continue;
+      }
+      completedHashes[batch.batchId] = batch.batchHash;
     }
     completed.push(batch);
   }

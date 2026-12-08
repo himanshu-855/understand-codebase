@@ -38319,6 +38319,13 @@ function runValidateCli(targetPath = ".") {
     throw new Error(`Graph validation failed:
 ${result.errors.join("\n")}`);
   }
+  const emptySummaryNodes = result.graph.nodes.filter((n) => !n.summary || n.summary.trim().length === 0).map((n) => n.id);
+  if (emptySummaryNodes.length > 0) {
+    throw new Error(
+      `Validation failed: ${emptySummaryNodes.length} node(s) have empty summaries:
+${emptySummaryNodes.join("\n")}`
+    );
+  }
   const savedPath = saveKnowledgeGraph(resolved, result.graph);
   return { ...result, savedPath };
 }

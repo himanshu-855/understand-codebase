@@ -31,6 +31,7 @@ export type BatchOutput = z.infer<typeof BatchOutputSchema>;
 
 export interface BatchStateFile {
   retries: Record<string, number>;
+  completedHashes?: Record<string, string>;
 }
 
 export interface BatchProgressReport {
@@ -50,7 +51,12 @@ export function inspectBatchProgress(ucDir: string): BatchProgressReport {
   }
 
   const statePath = path.join(intermediateDir, "batch-state.json");
-  const state = readJsonIfExists<BatchStateFile>(statePath) ?? { retries: {} };
+  const state = readJsonIfExists<BatchStateFile>(statePath) ?? {
+    retries: {},
+    completedHashes: {},
+  };
+  const completedHashes = state.completedHashes ?? {};
+  state.completedHashes = completedHashes;
 
   const completed: FileBatch[] = [];
   const pending: FileBatch[] = [];
@@ -106,6 +112,32 @@ export function inspectBatchProgress(ucDir: string): BatchProgressReport {
         reports.push(`Batch ${batch.batchId} failed: invalid batch schema after retry (${msg}).`);
       }
       continue;
+    }
+
+    // Check content-hash & node coverage when batches.json carries batchHash
+    if (batch.batchHash) {
+      const priorHash = completedHashes[batch.batchId];
+      if (priorHash && priorHash !== batch.batchHash) {
+        pending.push(batch);
+        reports.push(
+          `Batch ${batch.batchId} hash changed (${priorHash.slice(0, 8)} -> ${batch.batchHash.slice(0, 8)}) — scheduling re-analysis.`
+        );
+        continue;
+      }
+      const updatedIds = new Set(
+        validated.data.nodeUpdates
+          .filter((u) => u.summary.trim().length > 0)
+          .map((u) => u.id)
+      );
+      const missingNodes = batch.nodeIds.filter((nid) => !updatedIds.has(nid));
+      if (missingNodes.length > 0) {
+        pending.push(batch);
+        reports.push(
+          `Batch ${batch.batchId} is missing summaries for ${missingNodes.length} node(s) — scheduling re-analysis.`
+        );
+        continue;
+      }
+      completedHashes[batch.batchId] = batch.batchHash;
     }
 
     completed.push(batch);
