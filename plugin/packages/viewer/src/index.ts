@@ -35,10 +35,12 @@ export async function startReadOnlyViewer(
 
   const stat = fs.statSync(resolved);
   if (stat.isDirectory()) {
-    const serverModPath = path.resolve(
-      import.meta.dirname,
-      "../../../skills/codebase-dashboard/server.mjs"
-    );
+    const serverModCandidates = [
+      path.resolve(import.meta.dirname, "../skills/codebase-dashboard/server.mjs"),
+      path.resolve(import.meta.dirname, "../../../skills/codebase-dashboard/server.mjs"),
+    ];
+    const serverModPath =
+      serverModCandidates.find((p) => fs.existsSync(p)) ?? serverModCandidates[1]!;
     const mod = (await import(pathToFileURL(serverModPath).href)) as {
       startDashboardServer: (
         dir: string,
