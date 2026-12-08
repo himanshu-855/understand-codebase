@@ -1,0 +1,16 @@
+{
+  "name": "understand-codebase",
+  "version": "0.1.0",
+  "description": "Turn a codebase into an interactive knowledge graph with plain-English explanations, search, and guided tours.",
+  "skills": [
+    "./skills/codebase",
+    "./skills/codebase-dashboard",
+    "./skills/codebase-chat",
+    "./skills/codebase-explain",
+    "./skills/codebase-diff",
+    "./skills/codebase-onboard",
+    "./skills/codebase-domain",
+    "./skills/codebase-knowledge",
+    "./skills/codebase-figma"
+  ]
+}

@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Interactive knowledge graph plugin for AI coding tools",
   "scripts": {
-    "build": "pnpm -r --if-present build",
+    "build": "pnpm -r --if-present build && node scripts/build-bundle.mjs",
+    "build:bundle": "node scripts/build-bundle.mjs",
     "test": "vitest run",
     "lint": "eslint ."
   },

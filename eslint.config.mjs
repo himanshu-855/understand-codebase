@@ -6,6 +6,8 @@ export default tseslint.config(
     ignores: [
       "**/node_modules/**",
       "**/dist/**",
+      "plugin/bundle/**",
+      "verification/**",
       "**/.uc/**",
       "tests/fixtures/**"
     ]

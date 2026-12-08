@@ -7,8 +7,8 @@ import { runPreflight } from "../preflight.mjs";
 import { runUpdateFingerprints } from "../update-fingerprints.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "../../../..");
-const mergeScript = path.join(repoRoot, "plugin", "skills", "codebase", "merge.py");
-const pythonCmd = process.platform === "win32" ? "python" : "python3";
+const mergeScript = path.join(repoRoot, "plugin", "skills", "codebase", "merge.mjs");
+const nodeCmd = process.execPath;
 const tempDirs: string[] = [];
 
 function copyFixtureToTemp(fixtureName: string): string {
@@ -73,7 +73,7 @@ describe("incremental preflight & merge", () => {
         "src/invented.ts": "Should be rejected",
       })
     );
-    execFileSync(pythonCmd, [mergeScript, dir], { encoding: "utf8" });
+    execFileSync(nodeCmd, [mergeScript, dir], { encoding: "utf8" });
 
     const lessons = JSON.parse(
       fs.readFileSync(path.join(dir, ".uc", "code-lessons.json"), "utf8")

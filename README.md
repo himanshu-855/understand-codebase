@@ -28,29 +28,39 @@ New developers joining a repository rarely know where to start. Existing archite
 
 ## Quick Start
 
-### Option A — Claude Code Plugin
+Requires **Node.js 22+** and **Git** (no `pnpm`, no Python, and no manual build step).
 
-```bash
-/plugin marketplace add himanshu-855/understand-codebase
-/plugin install understand-codebase
-/codebase
-/codebase-dashboard
+### 1. Install (one command)
+
+**Windows (PowerShell — Antigravity global install):**
+
+```powershell
+irm https://raw.githubusercontent.com/himanshu-855/understand-codebase/main/install.ps1 | iex
 ```
 
-### Option B — Multi-Host Installer (Cursor, Copilot, Codex, Gemini CLI & more)
+**macOS / Linux (Bash — Antigravity global install):**
 
 ```bash
-git clone https://github.com/himanshu-855/understand-codebase.git
-cd understand-codebase
-pnpm install && pnpm build
-
-node plugin/installers/install.mjs --target cursor --dir /path/to/your/project
+curl -fsSL https://raw.githubusercontent.com/himanshu-855/understand-codebase/main/install.sh | bash
 ```
+
+### 2. Restart your IDE
+
+Restart Antigravity so the 9 installed skills appear.
+
+### 3. Run `/codebase`
+
+Open any repository and run `/codebase`, then `/codebase-dashboard`.
 
 <details>
-<summary>Supported <code>--target</code> hosts (10 tools)</summary>
+<summary>Update, uninstall, and other host tools</summary>
 
-`claude-code`, `cursor`, `copilot`, `codex`, `gemini`, `opencode`, `kiro`, `trae`, `cline`, `devin`, or `all` (pass `--dry-run` to preview changes).
+- **Update (Windows):** `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/himanshu-855/understand-codebase/main/install.ps1))) -Action update`
+- **Uninstall (Windows):** `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/himanshu-855/understand-codebase/main/install.ps1))) -Action uninstall`
+- **Update / Uninstall (macOS & Linux):** `curl -fsSL https://raw.githubusercontent.com/himanshu-855/understand-codebase/main/install.sh | bash -s -- --action update` (or `--action uninstall`)
+- **Host support status:**
+  - **Antigravity:** `~/.gemini/antigravity/skills` (tested via automated self-contained install test)
+  - **Other hosts (untested in their live runtimes):** `claude-code` *(untested)*, `cursor` *(untested)*, `copilot` *(untested)*, `codex` *(untested)*, `gemini` *(untested)*, `opencode` *(untested)*, `kiro` *(untested)*, `trae` *(untested)*, `cline` *(untested)*, `devin` *(untested)* — pass `-Target <host>` (PowerShell) or `--target <host>` (Bash) to install into a project directory.
 
 </details>
 
@@ -104,7 +114,7 @@ node plugin/installers/install.mjs --target cursor --dir /path/to/your/project
 <details>
 <summary>View all 13 AST languages, 12 dedicated parsers, 10 frameworks, and 7 UI/output languages</summary>
 
-- **Tree-sitter AST (functions, classes, imports, calls):** TypeScript, JavaScript, Python, Go, Rust, Java, Kotlin, Scala, C, C++, C#, Ruby, PHP *(Swift & Dart build script included in `scripts/build-wasm-grammars.mjs`)*
+- **Tree-sitter AST (functions, classes, imports, calls):** TypeScript, JavaScript, Python, Go, Rust, Java, Kotlin, Scala, C, C++, C#, Ruby, PHP. **Swift and Dart are not supported yet.**
 - **Dedicated parsers:** Dockerfile, YAML *(Docker Compose, GitHub Actions, Kubernetes, OpenAPI)*, JSON, SQL, Terraform, GraphQL, Protobuf, Markdown, TOML, Makefile, Shell, `.env` *(key names only)*
 - **Frameworks:** React, Next.js, Vue, Express, Django, Flask, FastAPI, Spring, Rails, Gin
 - **Interface & output languages:** English (`en`), 简体中文 (`zh`), 繁體中文 (`zh-TW`), 日本語 (`ja`), 한국어 (`ko`), Русский (`ru`), Tiếng Việt (`vi`)
@@ -117,11 +127,11 @@ node plugin/installers/install.mjs --target cursor --dir /path/to/your/project
 
 - **MCP Server (`@understand-codebase/mcp`):** Exposes `status`, `search`, `explain`, `diff`, `onboard`, and `dashboard` over stdio:
   ```bash
-  node plugin/packages/mcp/dist/index.js
+  node plugin/bundle/mcp/index.js
   ```
 - **Read-Only Viewer (`@understand-codebase/viewer`):** Share and browse `.uc/` or exported graph JSON with zero AI model or git dependency:
   ```bash
-  node plugin/packages/viewer/dist/index.js /path/to/project-or-graph.json
+  node plugin/bundle/viewer/index.js /path/to/project-or-graph.json
   ```
 
 ---
@@ -130,8 +140,8 @@ node plugin/installers/install.mjs --target cursor --dir /path/to/your/project
 
 ```bash
 pnpm install
-pnpm build       # Build core, dashboard, mcp, and viewer
-pnpm test        # Run all 31 Vitest suites (83 tests)
+pnpm build       # Build packages + self-contained plugin/bundle
+pnpm test        # Run all Vitest suites
 pnpm lint        # ESLint across the workspace
 pnpm --filter @understand-codebase/homepage dev   # Run the project website
 ```

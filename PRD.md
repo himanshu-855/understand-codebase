@@ -46,7 +46,7 @@ Each command is a skill: `plugin/skills/<name>/SKILL.md`. All deterministic work
 | Area | Choice |
 | --- | --- |
 | Language | TypeScript ^5.7 (strict), ES modules |
-| Runtime | Node.js 22+; Python 3 for graph merge scripts |
+| Runtime | Node.js 22+ |
 | Workspace | pnpm 10 workspaces |
 | Parsing | web-tree-sitter ^0.26 (WASM, not native bindings) with per-language grammars |
 | Ignore rules, YAML | `ignore` ^7, `yaml` ^2 |
@@ -171,7 +171,7 @@ Write JSON atomically (temporary file, then rename).
 | 1. Scan | Script, plus project-scanner agent for the description | Files with language, line count, category; frameworks; resolved import map |
 | 2. Batch | Script | Group related files by import communities (Louvain), 3 to 35 files per batch |
 | 3. Analyze | file-analyzer agents, up to 5 in parallel | One JSON file per batch with nodes and edges |
-| 4. Merge | Python script | Normalize IDs, remove duplicates and dangling edges, link tests |
+| 4. Merge | Node script | Normalize IDs, remove duplicates and dangling edges, link tests |
 | 5. Layers | architecture-analyzer agent | Layers such as API, Service, Data, UI, Utility |
 | 6. Tour | tour-builder and code-lesson-writer agents | Dependency-ordered tour and lessons |
 | 7. Validate and save | Script; graph-reviewer agent with `--review` | Schema-valid graph in `.uc/` |

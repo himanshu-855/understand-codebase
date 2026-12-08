@@ -3,8 +3,8 @@ export const REPO = "himanshu-855/understand-codebase";
 export const REPO_URL = `https://github.com/${REPO}`;
 
 export const INSTALL = [
-  `/plugin marketplace add ${REPO}`,
-  "/plugin install understand-codebase",
+  `irm https://raw.githubusercontent.com/${REPO}/main/install.ps1 | iex`,
+  "# Restart your AI tool, then run:",
   "/codebase",
   "/codebase-dashboard",
 ];

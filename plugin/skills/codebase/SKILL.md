@@ -44,11 +44,11 @@ All AI steps are executed by the host tool's model using the agent definitions i
 
 4. **Merge (Step 4):**
    ```bash
-   python plugin/skills/codebase/merge.py "<path>"
+   node plugin/skills/codebase/merge.mjs "<path>"
    ```
 
 5. **Layers, Tour & Lessons (Steps 5–6):**
-   Invoke `architecture-analyzer`, `tour-builder`, and `code-lesson-writer` writing `.uc/intermediate/layers.json`, `.uc/intermediate/tour.json`, and `.uc/intermediate/code-lessons.json`, then re-run `merge.py`.
+   Invoke `architecture-analyzer`, `tour-builder`, and `code-lesson-writer` writing `.uc/intermediate/layers.json`, `.uc/intermediate/tour.json`, and `.uc/intermediate/code-lessons.json`, then re-run `node plugin/skills/codebase/merge.mjs "<path>"`.
 
 6. **Validate, Save & Fingerprint (Step 7):**
    ```bash

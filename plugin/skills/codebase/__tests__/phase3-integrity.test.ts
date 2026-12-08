@@ -19,9 +19,9 @@ const checkBatchesScript = path.join(
   "codebase",
   "check-batches.mjs"
 );
-const mergeScript = path.join(repoRoot, "plugin", "skills", "codebase", "merge.py");
+const mergeScript = path.join(repoRoot, "plugin", "skills", "codebase", "merge.mjs");
 const validateScript = path.join(repoRoot, "plugin", "skills", "codebase", "validate.mjs");
-const pythonCmd = process.platform === "win32" ? "python" : "python3";
+const nodeCmd = process.execPath;
 
 const tempDirs: string[] = [];
 
@@ -128,7 +128,7 @@ describe("Phase 3 integrity & security guarantees", () => {
       })
     );
 
-    execFileSync(pythonCmd, [mergeScript, dir], { encoding: "utf8" });
+    execFileSync(nodeCmd, [mergeScript, dir], { encoding: "utf8" });
     execFileSync(process.execPath, [validateScript, dir], { encoding: "utf8" });
 
     const afterGraph = KnowledgeGraphSchema.parse(
@@ -231,7 +231,7 @@ describe("Phase 3 integrity & security guarantees", () => {
 
     execFileSync(process.execPath, [scanScript, dir], { encoding: "utf8" });
     execFileSync(process.execPath, [batchScript, dir], { encoding: "utf8" });
-    execFileSync(pythonCmd, [mergeScript, dir], { encoding: "utf8" });
+    execFileSync(nodeCmd, [mergeScript, dir], { encoding: "utf8" });
     execFileSync(process.execPath, [validateScript, dir], { encoding: "utf8" });
 
     const graph = KnowledgeGraphSchema.parse(

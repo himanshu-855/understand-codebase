@@ -54,7 +54,16 @@ export async function startReadOnlyViewer(
   const token = crypto.randomBytes(24).toString("hex");
   const dashboardDist =
     options?.dashboardDist ??
-    path.resolve(import.meta.dirname, "../../dashboard/dist");
+    (() => {
+      const candidates = [
+        path.resolve(import.meta.dirname, "../dashboard"),
+        path.resolve(import.meta.dirname, "../../dashboard/dist"),
+      ];
+      for (const c of candidates) {
+        if (fs.existsSync(path.join(c, "index.html"))) return c;
+      }
+      return candidates[1]!;
+    })();
   const distReal = fs.existsSync(dashboardDist) ? fs.realpathSync(dashboardDist) : "";
 
   const server = http.createServer((req, res) => {

@@ -5,8 +5,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const repoRoot = path.resolve(import.meta.dirname, "../../../..");
-const mergeScript = path.join(repoRoot, "plugin", "skills", "codebase", "merge.py");
-const pythonCmd = process.platform === "win32" ? "python" : "python3";
+const mergeScript = path.join(repoRoot, "plugin", "skills", "codebase", "merge.mjs");
+const nodeCmd = process.execPath;
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
@@ -21,7 +21,7 @@ afterEach(() => {
   }
 });
 
-describe("merge.py", () => {
+describe("merge.mjs", () => {
   it("normalizes IDs, merges batch updates, removes dangling edges, and links tests", () => {
     const dir = makeTempDir();
     const ucDir = path.join(dir, ".uc");
@@ -97,7 +97,7 @@ describe("merge.py", () => {
       })
     );
 
-    execFileSync(pythonCmd, [mergeScript, dir], { encoding: "utf8" });
+    execFileSync(nodeCmd, [mergeScript, dir], { encoding: "utf8" });
 
     const merged = JSON.parse(
       fs.readFileSync(path.join(interDir, "merged-graph.json"), "utf8")
@@ -124,7 +124,7 @@ describe("merge.py", () => {
     fs.writeFileSync(path.join(interDir, "project-description.json"), "{bad json");
     fs.writeFileSync(path.join(interDir, "layers.json"), "{bad json");
     fs.writeFileSync(path.join(interDir, "tour.json"), "{bad json");
-    expect(() => execFileSync(pythonCmd, [mergeScript, dir], { encoding: "utf8" })).not.toThrow();
+    expect(() => execFileSync(nodeCmd, [mergeScript, dir], { encoding: "utf8" })).not.toThrow();
     const warnJson = JSON.parse(
       fs.readFileSync(path.join(interDir, "merge-warnings.json"), "utf8")
     ) as { warnings: string[] };

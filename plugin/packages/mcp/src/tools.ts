@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import type http from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -134,10 +135,12 @@ export function createMcpHandlers(defaultRootDir = process.cwd()): McpToolHandle
     async dashboard(input) {
       const targetDir = resolveRoot(input?.path);
       loadGraphOrThrow(targetDir);
-      const serverModPath = path.resolve(
-        import.meta.dirname,
-        "../../../skills/codebase-dashboard/server.mjs"
-      );
+      const serverModCandidates = [
+        path.resolve(import.meta.dirname, "../skills/codebase-dashboard/server.mjs"),
+        path.resolve(import.meta.dirname, "../../../skills/codebase-dashboard/server.mjs"),
+      ];
+      const serverModPath =
+        serverModCandidates.find((p) => fs.existsSync(p)) ?? serverModCandidates[1]!;
       const mod = (await import(pathToFileURL(serverModPath).href)) as {
         startDashboardServer: (
           dir: string,

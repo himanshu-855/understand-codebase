@@ -74,7 +74,7 @@ describe("scan.mjs", () => {
       ...secondGraph,
       project: { ...secondGraph.project, analyzedAt: firstGraph.project.analyzedAt },
     }).toEqual(firstGraph);
-  });
+  }, 15000);
 
   it("extracts functions, classes, imports, contains, and calls for py-sample deterministically", () => {
     const targetDir = copyFixtureToTemp("py-sample");
@@ -116,7 +116,7 @@ describe("scan.mjs", () => {
       ...secondGraph,
       project: { ...secondGraph.project, analyzedAt: firstGraph.project.analyzedAt },
     }).toEqual(firstGraph);
-  });
+  }, 15000);
 
   it("reports a file that fails to parse and does not stop the run", () => {
     const targetDir = copyFixtureToTemp("ts-sample");

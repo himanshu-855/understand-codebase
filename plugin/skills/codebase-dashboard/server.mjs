@@ -5,10 +5,16 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkGraphStaleness } from "../../packages/core/dist/index.js";
 
-const DEFAULT_DASHBOARD_DIST = path.resolve(
-  import.meta.dirname,
-  "../../packages/dashboard/dist"
-);
+const DEFAULT_DASHBOARD_DIST = (() => {
+  const candidates = [
+    path.resolve(import.meta.dirname, "../../dashboard"),
+    path.resolve(import.meta.dirname, "../../packages/dashboard/dist"),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(path.join(c, "index.html"))) return c;
+  }
+  return candidates[1];
+})();
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",

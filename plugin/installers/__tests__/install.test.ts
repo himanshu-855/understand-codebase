@@ -13,10 +13,11 @@ afterEach(() => {
 });
 
 describe("host tool installers", () => {
-  it("supports all PRD host tools and installs skills + MCP config", () => {
+  it("supports all PRD host tools and installs/uninstalls skills, bundle, and MCP config", () => {
     const hosts = listSupportedHosts();
     expect(hosts).toEqual(
       expect.arrayContaining([
+        "antigravity",
         "claude-code",
         "cursor",
         "copilot",
@@ -38,12 +39,18 @@ describe("host tool installers", () => {
     expect(fs.existsSync(dry.mcpConfigPath)).toBe(false);
 
     const real = installForHost("cursor", { targetDir, dryRun: false });
-    expect(real.skillsInstalled.length).toBeGreaterThanOrEqual(8);
+    expect(real.skillsInstalled.length).toBeGreaterThanOrEqual(9);
     expect(fs.existsSync(path.join(targetDir, ".cursor", "skills", "codebase", "SKILL.md"))).toBe(true);
     expect(fs.existsSync(real.mcpConfigPath)).toBe(true);
     const mcpJson = JSON.parse(fs.readFileSync(real.mcpConfigPath, "utf8")) as {
-      mcpServers: Record<string, unknown>;
+      mcpServers: { "understand-codebase"?: { args: string[] } };
     };
     expect(mcpJson.mcpServers["understand-codebase"]).toBeDefined();
+    expect(mcpJson.mcpServers["understand-codebase"]?.args[0]).toContain(targetDir);
+
+    const uninstalled = installForHost("cursor", { targetDir, action: "uninstall" });
+    expect(uninstalled.removed.length).toBeGreaterThan(0);
+    expect(fs.existsSync(path.join(targetDir, ".cursor", "skills", "codebase"))).toBe(false);
+    expect(fs.existsSync(path.join(targetDir, ".cursor", "understand-codebase"))).toBe(false);
   });
 });

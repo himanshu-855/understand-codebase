@@ -13,7 +13,24 @@ const PACKAGE_WASM_PATHS: Record<string, string> = {
   "tree-sitter-scala.wasm": "tree-sitter-scala/tree-sitter-scala.wasm",
 };
 
+function findBundledWasm(wasmName: string): string | undefined {
+  const candidates = [
+    path.resolve(import.meta.dirname, "wasm", wasmName),
+    path.resolve(import.meta.dirname, "../wasm", wasmName),
+    path.resolve(import.meta.dirname, "../../wasm", wasmName),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return undefined;
+}
+
 function resolveWasmPath(wasmName: string): string | undefined {
+  const bundled = findBundledWasm(wasmName);
+  if (bundled) {
+    return bundled;
+  }
+
   const localBuilt = path.resolve(import.meta.dirname, "../../grammars", wasmName);
   if (fs.existsSync(localBuilt)) {
     return localBuilt;
@@ -46,7 +63,14 @@ export function hasWasmGrammar(wasmName: string): boolean {
 
 export async function ensureTreeSitterInit(): Promise<void> {
   if (!initPromise) {
-    initPromise = Parser.init();
+    const coreWasm =
+      findBundledWasm("web-tree-sitter.wasm") ?? findBundledWasm("tree-sitter.wasm");
+    initPromise = coreWasm
+      ? Parser.init({
+          locateFile: (scriptName: string) =>
+            findBundledWasm(scriptName) ?? scriptName,
+        })
+      : Parser.init();
   }
   return initPromise;
 }
