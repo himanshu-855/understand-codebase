@@ -26,7 +26,7 @@ All global installs clone this repository once into `~/.understand-codebase/` (u
 
 ## Shared Skills Directory (`~/.agents/skills`)
 
-`codex`, `gemini`, `opencode`, `kimi`, `devin`, `pi`, and `openclaw` share `~/.agents/skills`. `~/.understand-codebase/installed-hosts.json` tracks active hosts so uninstalling one host leaves shared skill folders intact while another host still uses them.
+`codex`, `gemini`, `opencode`, `kimi`, `devin`, `pi`, and `openclaw` share `~/.agents/skills`. `~/.understand-codebase-state/installed-hosts.json` tracks active hosts so uninstalling one host leaves shared skill folders intact while another host still uses them.
 
 ## Claude Code Note
 

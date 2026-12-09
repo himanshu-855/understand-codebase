@@ -100,7 +100,7 @@ if [[ -z "$REPO_ROOT" ]]; then
   if ! command -v git >/dev/null 2>&1; then
     fail_clean "Git is required to install Understand Codebase. Install Git and re-run."
   fi
-  if [[ "$ACTION" == "update" && -d "${UC_HOME}/.git" ]]; then
+  if [[ -d "${UC_HOME}/.git" ]]; then
     if ! git -C "$UC_HOME" pull --ff-only >/dev/null 2>&1; then
       fail_clean "Failed to update $UC_HOME via git pull."
     fi

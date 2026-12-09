@@ -81,7 +81,7 @@ $repoRoot = $SourceDir
 if (-not $repoRoot) {
   $prevEap = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
-  if ($Action -eq "update" -and (Test-Path (Join-Path $ucHome ".git"))) {
+  if (Test-Path (Join-Path $ucHome ".git")) {
     & git -C $ucHome pull --ff-only 2>&1 | Out-Null
     $gitExit = $LASTEXITCODE
   } else {

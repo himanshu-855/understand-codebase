@@ -307,14 +307,41 @@ function registerHooksForHost(hostId, host, baseDir, bundleDest, action, created
   return { hooksSupported: false, hooksConfigPath: null, createdHookRel: null };
 }
 
-function readInstalledState(statePath) {
-  if (!fs.existsSync(statePath)) return { hosts: {} };
-  try {
-    const parsed = JSON.parse(fs.readFileSync(statePath, "utf8"));
-    return parsed && typeof parsed.hosts === "object" ? parsed : { hosts: {} };
-  } catch {
-    return { hosts: {} };
+function getStateDir(baseDir) {
+  return path.join(baseDir, ".understand-codebase-state");
+}
+
+function getStatePath(baseDir) {
+  return path.join(getStateDir(baseDir), "installed-hosts.json");
+}
+
+function readInstalledState(baseDir) {
+  const statePath = getStatePath(baseDir);
+  const legacyPath = path.join(baseDir, ".understand-codebase", "installed-hosts.json");
+  let state = { hosts: {} };
+  if (fs.existsSync(statePath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(statePath, "utf8"));
+      if (parsed && typeof parsed.hosts === "object") {
+        state = parsed;
+      }
+    } catch {
+      state = { hosts: {} };
+    }
   }
+  if (fs.existsSync(legacyPath)) {
+    try {
+      const legacy = JSON.parse(fs.readFileSync(legacyPath, "utf8"));
+      if (legacy && typeof legacy.hosts === "object") {
+        state.hosts = { ...legacy.hosts, ...state.hosts };
+        writeInstalledState(statePath, state);
+      }
+      fs.rmSync(legacyPath, { force: true });
+    } catch {
+      // ignore malformed legacy state
+    }
+  }
+  return state;
 }
 
 function writeInstalledState(statePath, state) {
@@ -340,8 +367,9 @@ export function installForHost(hostId, options = {}) {
 
   const sourceRoot = fs.existsSync(BUNDLE_ROOT) ? BUNDLE_ROOT : PLUGIN_ROOT;
   const ucHome = path.join(baseDir, ".understand-codebase");
+  const ucStateDir = getStateDir(baseDir);
   const bundleDest = path.join(ucHome, "plugin", "bundle");
-  const statePath = path.join(ucHome, "installed-hosts.json");
+  const statePath = getStatePath(baseDir);
 
   const skillsRel = isProject && host.projectSkillsDir ? host.projectSkillsDir : host.skillsDir;
   const skillsDest = path.join(baseDir, skillsRel);
@@ -357,9 +385,9 @@ export function installForHost(hostId, options = {}) {
     .sort();
 
   const renderGroup = `${skillsRel.replace(/[^a-zA-Z0-9_-]+/g, "_")}__${host.invocationPrefix === "$" ? "dollar" : "slash"}`;
-  const renderedGroupDir = path.join(ucHome, ".rendered", renderGroup);
+  const renderedGroupDir = path.join(ucStateDir, ".rendered", renderGroup);
 
-  const prevState = readInstalledState(statePath);
+  const prevState = readInstalledState(baseDir);
   const prevCreated = new Set(prevState.hosts[hostId]?.createdFiles ?? []);
 
   if (action === "uninstall") {
@@ -411,6 +439,10 @@ export function installForHost(hostId, options = {}) {
         if (fs.existsSync(ucHome)) {
           removed.push(ucHome);
           fs.rmSync(ucHome, { recursive: true, force: true });
+        }
+        if (fs.existsSync(ucStateDir)) {
+          removed.push(ucStateDir);
+          fs.rmSync(ucStateDir, { recursive: true, force: true });
         }
       } else {
         writeInstalledState(statePath, prevState);
@@ -560,8 +592,7 @@ export function runDoctor(options = {}) {
     : path.resolve(options.homeDir ?? os.homedir());
   const ucHome = path.join(baseDir, ".understand-codebase");
   const bundleDest = path.join(ucHome, "plugin", "bundle");
-  const statePath = path.join(ucHome, "installed-hosts.json");
-  const state = readInstalledState(statePath);
+  const state = readInstalledState(baseDir);
   const hosts = loadHostManifests();
 
   const nodeMajor = Number.parseInt(process.versions.node.split(".")[0] ?? "0", 10);
@@ -775,8 +806,7 @@ function createLineReader() {
 
 async function promptHostSelection(action, baseDir, options = {}) {
   const hosts = loadHostManifests();
-  const statePath = path.join(baseDir, ".understand-codebase", "installed-hosts.json");
-  const state = readInstalledState(statePath);
+  const state = readInstalledState(baseDir);
   const detectedSet = new Set(options.isProject ? [] : detectInstalledHosts(baseDir));
 
   let candidateIds;

@@ -186,4 +186,93 @@ describe("INSTALLER_UX_SPEC", () => {
     expect(psInteractive.stdout).toContain("Done. Next steps");
     expect(fs.existsSync(path.join(homeDir, ".agents", "skills", "codebase"))).toBe(true);
   });
+
+  it("persists registry outside clone across separate install.sh runs, clone refreshes, update menu, and shared uninstall", () => {
+    const gitBash = "C:\\Program Files\\Git\\bin\\bash.exe";
+    if (!fs.existsSync(gitBash)) return;
+
+    const homeDir = makeTempDir("uc-reg-persist-");
+    const bashHome = homeDir.replace(/\\/g, "/");
+    const bashRepoUrl = `file:///${REPO_ROOT.replace(/\\/g, "/")}`;
+    const shPath = INSTALL_SH.replace(/\\/g, "/");
+
+    // 1. Install codex via real install.sh (clones into ~/.understand-codebase)
+    const rCodex = spawnSync(
+      gitBash,
+      [shPath, "--target", "codex", "--yes", "--home", bashHome, "--repo", bashRepoUrl],
+      { encoding: "utf8" }
+    );
+    expect(rCodex.status).toBe(0);
+
+    // 2. Install opencode via real install.sh (re-clones ~/.understand-codebase) -> codex must NOT be lost
+    const rOpenCode = spawnSync(
+      gitBash,
+      [shPath, "--target", "opencode", "--yes", "--home", bashHome, "--repo", bashRepoUrl],
+      { encoding: "utf8" }
+    );
+    expect(rOpenCode.status).toBe(0);
+
+    const statePath = path.join(homeDir, ".understand-codebase-state", "installed-hosts.json");
+    expect(fs.existsSync(statePath)).toBe(true);
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8")) as {
+      hosts: Record<string, unknown>;
+    };
+    expect(Object.keys(state.hosts).sort()).toEqual(["codex", "opencode"]);
+
+    // 3. Update menu after clone refresh lists BOTH and keeps both entries
+    const rUpdateMenu = spawnSync(
+      gitBash,
+      [shPath, "--action", "update", "--home", bashHome, "--repo", bashRepoUrl],
+      {
+        input: "a\nY\n",
+        encoding: "utf8",
+        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1" },
+      }
+    );
+    expect(rUpdateMenu.status).toBe(0);
+    expect(rUpdateMenu.stdout).toContain("OpenAI Codex CLI");
+    expect(rUpdateMenu.stdout).toContain("OpenCode");
+    const stateAfterUpdate = JSON.parse(fs.readFileSync(statePath, "utf8")) as {
+      hosts: Record<string, unknown>;
+    };
+    expect(Object.keys(stateAfterUpdate.hosts).sort()).toEqual(["codex", "opencode"]);
+
+    // 4. Uninstall opencode -> shared ~/.agents/skills stays for codex
+    const rUnOpen = spawnSync(
+      gitBash,
+      [shPath, "--action", "uninstall", "--target", "opencode", "--home", bashHome],
+      { encoding: "utf8" }
+    );
+    expect(rUnOpen.status).toBe(0);
+    expect(fs.existsSync(path.join(homeDir, ".agents", "skills", "codebase"))).toBe(true);
+
+    // 5. Uninstall codex -> shared ~/.agents/skills and state are gone
+    const rUnCodex = spawnSync(
+      gitBash,
+      [shPath, "--action", "uninstall", "--target", "codex", "--home", bashHome],
+      { encoding: "utf8" }
+    );
+    expect(rUnCodex.status).toBe(0);
+    expect(fs.existsSync(path.join(homeDir, ".agents", "skills", "codebase"))).toBe(false);
+    expect(fs.existsSync(path.join(homeDir, ".understand-codebase"))).toBe(false);
+    expect(fs.existsSync(path.join(homeDir, ".understand-codebase-state"))).toBe(false);
+  }, 45000);
+
+  it("migrates legacy ~/.understand-codebase/installed-hosts.json to ~/.understand-codebase-state/", () => {
+    const homeDir = makeTempDir("uc-reg-migrate-");
+    const legacyPath = path.join(homeDir, ".understand-codebase", "installed-hosts.json");
+    fs.mkdirSync(path.dirname(legacyPath), { recursive: true });
+    fs.writeFileSync(
+      legacyPath,
+      JSON.stringify({ hosts: { codex: { skillsDir: ".agents/skills" } } })
+    );
+
+    installForHost("gemini", { homeDir });
+    const newPath = path.join(homeDir, ".understand-codebase-state", "installed-hosts.json");
+    expect(fs.existsSync(newPath)).toBe(true);
+    const migrated = JSON.parse(fs.readFileSync(newPath, "utf8")) as {
+      hosts: Record<string, unknown>;
+    };
+    expect(Object.keys(migrated.hosts).sort()).toEqual(["codex", "gemini"]);
+  });
 });
