@@ -117,7 +117,7 @@ export async function runPreflight(targetPath = ".", options = {}) {
   writeJsonAtomic(path.join(interDir, "incremental-plan.json"), plan);
 
   // Build batches ONLY for affected files when partial/architecture
-  const fullBatchPlan = createBatches(graph);
+  const fullBatchPlan = createBatches(graph, { rootDir: resolved });
   const affectedSet = new Set(plan.affectedFiles);
   const nodesById = new Map(graph.nodes.map((n) => [n.id, n]));
   const rawFilteredBatches =

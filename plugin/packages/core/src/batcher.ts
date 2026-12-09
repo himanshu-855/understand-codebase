@@ -22,14 +22,39 @@ export interface BatchPlan {
 export interface BatchOptions {
   minBatchSize?: number;
   maxBatchSize?: number;
+  maxBatchTokens?: number;
+  rootDir?: string;
+}
+
+function estimateFileTokens(
+  filePath: string,
+  rootDir: string | undefined,
+  lineRange?: [number, number]
+): number {
+  if (rootDir) {
+    const abs = path.join(rootDir, filePath);
+    try {
+      if (fs.existsSync(abs)) {
+        return Math.max(1, Math.ceil(fs.statSync(abs).size / 4));
+      }
+    } catch {
+      // fall through to metadata estimate
+    }
+  }
+  if (lineRange) {
+    return Math.max(100, (lineRange[1] - lineRange[0] + 1) * 15);
+  }
+  return 300;
 }
 
 export function createBatches(
   graph: KnowledgeGraph,
   options: BatchOptions = {}
 ): BatchPlan {
-  const minSize = options.minBatchSize ?? 3;
-  const maxSize = options.maxBatchSize ?? 35;
+  const minSize = options.minBatchSize ?? 10;
+  const maxSize = options.maxBatchSize ?? 15;
+  const maxTokens = options.maxBatchTokens ?? 12_000;
+  const rootDir = options.rootDir;
 
   // Identify file-level nodes (nodes that have a filePath and whose id is <prefix>:<filePath>)
   const fileNodes = graph.nodes
@@ -93,15 +118,27 @@ export function createBatches(
     }))
     .sort((a, b) => (a.files[0] ?? "").localeCompare(b.files[0] ?? "", "en"));
 
-  // Merge undersized groups (< minSize) into adjacent groups, then chunk oversized (> maxSize)
+  // Estimate tokens per file for token-capped batching
+  const fileTokens = new Map<string, number>();
+  for (const fn of fileNodes) {
+    if (fn.filePath) {
+      fileTokens.set(fn.filePath, estimateFileTokens(fn.filePath, rootDir, fn.lineRange));
+    }
+  }
+  const sumTokens = (files: readonly string[]): number =>
+    files.reduce((acc, fp) => acc + (fileTokens.get(fp) ?? 300), 0);
+
+  // Merge undersized groups (< minSize) into adjacent groups within maxSize & maxTokens
   const mergedGroups: Array<{ communityId: number; files: string[] }> = [];
   let pending: { communityId: number; files: string[] } | null = null;
 
   for (const group of sortedGroups) {
     if (pending) {
-      if (pending.files.length + group.files.length <= maxSize) {
+      const combinedLen = pending.files.length + group.files.length;
+      const combinedTok = sumTokens(pending.files) + sumTokens(group.files);
+      if (combinedLen <= maxSize && combinedTok <= maxTokens) {
         pending.files.push(...group.files);
-        if (pending.files.length >= minSize) {
+        if (pending.files.length >= minSize || sumTokens(pending.files) >= maxTokens) {
           mergedGroups.push(pending);
           pending = null;
         }
@@ -112,7 +149,7 @@ export function createBatches(
       }
     }
 
-    if (group.files.length < minSize) {
+    if (group.files.length < minSize && sumTokens(group.files) < maxTokens) {
       pending = { communityId: group.communityId, files: [...group.files] };
     } else {
       mergedGroups.push(group);
@@ -121,7 +158,11 @@ export function createBatches(
 
   if (pending) {
     const last = mergedGroups.at(-1);
-    if (last && last.files.length + pending.files.length <= maxSize) {
+    if (
+      last &&
+      last.files.length + pending.files.length <= maxSize &&
+      sumTokens(last.files) + sumTokens(pending.files) <= maxTokens
+    ) {
       last.files.push(...pending.files);
     } else {
       mergedGroups.push(pending);
@@ -133,19 +174,33 @@ export function createBatches(
 
   for (const group of mergedGroups) {
     const sortedFiles = [...group.files].sort((a, b) => a.localeCompare(b, "en"));
-    for (let i = 0; i < sortedFiles.length; i += maxSize) {
-      const slice = sortedFiles.slice(i, i + maxSize);
+    let slice: string[] = [];
+    let sliceTokens = 0;
+
+    const flushSlice = () => {
+      if (slice.length === 0) return;
       const nodeIds = slice
         .flatMap((fp) => fileToNodeIds.get(fp) ?? [])
         .sort((a, b) => a.localeCompare(b, "en"));
-
       batches.push({
         batchId: `batch-${String(batchIndex++).padStart(3, "0")}`,
         communityId: group.communityId,
         filePaths: slice,
         nodeIds,
       });
+      slice = [];
+      sliceTokens = 0;
+    };
+
+    for (const fp of sortedFiles) {
+      const tok = fileTokens.get(fp) ?? 300;
+      if (slice.length > 0 && (slice.length >= maxSize || sliceTokens + tok > maxTokens)) {
+        flushSlice();
+      }
+      slice.push(fp);
+      sliceTokens += tok;
     }
+    flushSlice();
   }
 
   return {

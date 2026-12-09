@@ -18,7 +18,7 @@ export function runBatchCli(targetPath = ".") {
     throw new Error(`Missing knowledge-graph.json at ${graphPath}. Run scan.mjs first.`);
   }
 
-  const plan = createBatches(graph);
+  const plan = createBatches(graph, { rootDir: resolved });
   const interDir = path.join(ucDir, "intermediate");
   const batches = reconcileBatchArtifacts(resolved, interDir, plan.batches);
   const outPath = path.join(interDir, "batches.json");

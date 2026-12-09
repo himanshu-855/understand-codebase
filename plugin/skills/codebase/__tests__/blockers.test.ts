@@ -172,19 +172,17 @@ describe("FIX_REQUEST Blockers", () => {
 
     const proj = makeTempDir("uc-b1-order-");
     fs.mkdirSync(path.join(proj, "src"), { recursive: true });
-    // Create 5 disconnected 3-file groups = 5 batches
+    // Create 5 disconnected 10-file groups = 5 batches
     for (let g = 0; g < 5; g++) {
+      for (let k = 0; k < 9; k++) {
+        fs.writeFileSync(
+          path.join(proj, "src", `g${g}_${k}.ts`),
+          `import { fn${g}_${k + 1} } from "./g${g}_${k + 1}";\nexport function fn${g}_${k}() { return fn${g}_${k + 1}(); }\n`
+        );
+      }
       fs.writeFileSync(
-        path.join(proj, "src", `g${g}a.ts`),
-        `import { fn${g}b } from "./g${g}b";\nexport function fn${g}a() { return fn${g}b(); }\n`
-      );
-      fs.writeFileSync(
-        path.join(proj, "src", `g${g}b.ts`),
-        `import { fn${g}c } from "./g${g}c";\nexport function fn${g}b() { return fn${g}c(); }\n`
-      );
-      fs.writeFileSync(
-        path.join(proj, "src", `g${g}c.ts`),
-        `export function fn${g}c() { return ${g}; }\n`
+        path.join(proj, "src", `g${g}_9.ts`),
+        `export function fn${g}_9() { return ${g}; }\n`
       );
     }
 

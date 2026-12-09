@@ -40033,9 +40033,26 @@ Graph.UsageGraphError = UsageGraphError;
 
 // plugin/packages/core/dist/batcher.js
 var import_graphology_communities_louvain = __toESM(require_graphology_communities_louvain(), 1);
+function estimateFileTokens(filePath, rootDir, lineRange) {
+  if (rootDir) {
+    const abs = path9.join(rootDir, filePath);
+    try {
+      if (fs10.existsSync(abs)) {
+        return Math.max(1, Math.ceil(fs10.statSync(abs).size / 4));
+      }
+    } catch {
+    }
+  }
+  if (lineRange) {
+    return Math.max(100, (lineRange[1] - lineRange[0] + 1) * 15);
+  }
+  return 300;
+}
 function createBatches(graph, options = {}) {
-  const minSize = options.minBatchSize ?? 3;
-  const maxSize = options.maxBatchSize ?? 35;
+  const minSize = options.minBatchSize ?? 10;
+  const maxSize = options.maxBatchSize ?? 15;
+  const maxTokens = options.maxBatchTokens ?? 12e3;
+  const rootDir = options.rootDir;
   const fileNodes = graph.nodes.filter((n) => n.filePath && n.id === `${n.type === "file" ? "file" : n.type}:${n.filePath}`).sort((a, b) => (a.filePath ?? "").localeCompare(b.filePath ?? "", "en"));
   if (fileNodes.length === 0) {
     return { totalFiles: 0, batches: [] };
@@ -40079,13 +40096,22 @@ function createBatches(graph, options = {}) {
     communityId: cid,
     files: files.sort((a, b) => a.localeCompare(b, "en"))
   })).sort((a, b) => (a.files[0] ?? "").localeCompare(b.files[0] ?? "", "en"));
+  const fileTokens = /* @__PURE__ */ new Map();
+  for (const fn of fileNodes) {
+    if (fn.filePath) {
+      fileTokens.set(fn.filePath, estimateFileTokens(fn.filePath, rootDir, fn.lineRange));
+    }
+  }
+  const sumTokens = (files) => files.reduce((acc, fp) => acc + (fileTokens.get(fp) ?? 300), 0);
   const mergedGroups = [];
   let pending = null;
   for (const group of sortedGroups) {
     if (pending) {
-      if (pending.files.length + group.files.length <= maxSize) {
+      const combinedLen = pending.files.length + group.files.length;
+      const combinedTok = sumTokens(pending.files) + sumTokens(group.files);
+      if (combinedLen <= maxSize && combinedTok <= maxTokens) {
         pending.files.push(...group.files);
-        if (pending.files.length >= minSize) {
+        if (pending.files.length >= minSize || sumTokens(pending.files) >= maxTokens) {
           mergedGroups.push(pending);
           pending = null;
         }
@@ -40095,7 +40121,7 @@ function createBatches(graph, options = {}) {
         pending = null;
       }
     }
-    if (group.files.length < minSize) {
+    if (group.files.length < minSize && sumTokens(group.files) < maxTokens) {
       pending = { communityId: group.communityId, files: [...group.files] };
     } else {
       mergedGroups.push(group);
@@ -40103,7 +40129,7 @@ function createBatches(graph, options = {}) {
   }
   if (pending) {
     const last = mergedGroups.at(-1);
-    if (last && last.files.length + pending.files.length <= maxSize) {
+    if (last && last.files.length + pending.files.length <= maxSize && sumTokens(last.files) + sumTokens(pending.files) <= maxTokens) {
       last.files.push(...pending.files);
     } else {
       mergedGroups.push(pending);
@@ -40113,8 +40139,11 @@ function createBatches(graph, options = {}) {
   let batchIndex = 1;
   for (const group of mergedGroups) {
     const sortedFiles = [...group.files].sort((a, b) => a.localeCompare(b, "en"));
-    for (let i2 = 0; i2 < sortedFiles.length; i2 += maxSize) {
-      const slice = sortedFiles.slice(i2, i2 + maxSize);
+    let slice = [];
+    let sliceTokens = 0;
+    const flushSlice = () => {
+      if (slice.length === 0)
+        return;
       const nodeIds = slice.flatMap((fp) => fileToNodeIds.get(fp) ?? []).sort((a, b) => a.localeCompare(b, "en"));
       batches.push({
         batchId: `batch-${String(batchIndex++).padStart(3, "0")}`,
@@ -40122,7 +40151,18 @@ function createBatches(graph, options = {}) {
         filePaths: slice,
         nodeIds
       });
+      slice = [];
+      sliceTokens = 0;
+    };
+    for (const fp of sortedFiles) {
+      const tok = fileTokens.get(fp) ?? 300;
+      if (slice.length > 0 && (slice.length >= maxSize || sliceTokens + tok > maxTokens)) {
+        flushSlice();
+      }
+      slice.push(fp);
+      sliceTokens += tok;
     }
+    flushSlice();
   }
   return {
     totalFiles: fileNodes.length,
@@ -40291,7 +40331,7 @@ async function runPreflight(targetPath = ".", options = {}) {
     clearOldIntermediate(interDir);
   }
   writeJsonAtomic(path10.join(interDir, "incremental-plan.json"), plan);
-  const fullBatchPlan = createBatches(graph);
+  const fullBatchPlan = createBatches(graph, { rootDir: resolved });
   const affectedSet = new Set(plan.affectedFiles);
   const nodesById = new Map(graph.nodes.map((n) => [n.id, n]));
   const rawFilteredBatches = plan.action === "full" ? fullBatchPlan.batches : fullBatchPlan.batches.map((b) => {
