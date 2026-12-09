@@ -166,5 +166,4 @@ pnpm --filter @understand-codebase/homepage dev   # Run the project website
 
 ## License & Credits
 
-MIT License — see [LICENSE](LICENSE).
-Dashboard design inspired by Understand Anything (MIT) — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT License — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
