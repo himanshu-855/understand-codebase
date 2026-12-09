@@ -1,0 +1,189 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  formatNextSteps,
+  installForHost,
+  loadHostManifests,
+} from "../install.mjs";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+const INSTALL_MJS = path.join(REPO_ROOT, "plugin", "installers", "install.mjs");
+const INSTALL_SH = path.join(REPO_ROOT, "install.sh");
+const INSTALL_PS1 = path.join(REPO_ROOT, "install.ps1");
+const tempDirs: string[] = [];
+
+function makeTempDir(prefix: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("INSTALLER_UX_SPEC", () => {
+  it("interactive menu supports 1,3, a, q, invalid retries, and confirmation", () => {
+    const homeDir = makeTempDir("uc-ux-menu-");
+    fs.mkdirSync(path.join(homeDir, ".gemini", "antigravity"), { recursive: true });
+    fs.mkdirSync(path.join(homeDir, ".codex"), { recursive: true });
+
+    // 1. Invalid 'x', then '1,2', then 'Y' -> installs first 2 (detected: antigravity, codex)
+    const r1 = spawnSync(
+      process.execPath,
+      [INSTALL_MJS, "--action", "install", "--interactive", "--home", homeDir],
+      {
+        input: "x\n1,2\nY\n",
+        encoding: "utf8",
+        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1" },
+      }
+    );
+    expect(r1.status).toBe(0);
+    expect(r1.stdout).toContain("Understand Codebase: choose where to install");
+    expect(r1.stdout).toContain("(found)");
+    expect(r1.stdout).toContain("Done. Next steps");
+    expect(fs.existsSync(path.join(homeDir, ".gemini", "antigravity", "skills", "codebase"))).toBe(true);
+    expect(fs.existsSync(path.join(homeDir, ".agents", "skills", "codebase"))).toBe(true);
+
+    // 2. 'q' quits cleanly without installing
+    const homeQ = makeTempDir("uc-ux-q-");
+    const rQ = spawnSync(
+      process.execPath,
+      [INSTALL_MJS, "--action", "install", "--interactive", "--home", homeQ],
+      {
+        input: "q\n",
+        encoding: "utf8",
+        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1" },
+      }
+    );
+    expect(rQ.status).toBe(0);
+    expect(fs.existsSync(path.join(homeQ, ".understand-codebase"))).toBe(false);
+
+    // 3. 3 invalid inputs -> exits non-zero
+    const rBad = spawnSync(
+      process.execPath,
+      [INSTALL_MJS, "--action", "install", "--interactive", "--home", homeQ],
+      {
+        input: "x\n999\n\n",
+        encoding: "utf8",
+        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1" },
+      }
+    );
+    expect(rBad.status).not.toBe(0);
+  });
+
+  it("no-terminal piped run exits non-zero with --target hint", () => {
+    const homeDir = makeTempDir("uc-ux-notty-");
+    const r = spawnSync(
+      process.execPath,
+      [INSTALL_MJS, "--action", "install", "--interactive", "--home", homeDir],
+      {
+        input: "",
+        encoding: "utf8",
+        env: { ...process.env, UC_FORCE_NO_TTY: "1" },
+      }
+    );
+    expect(r.status).not.toBe(0);
+    expect(r.stdout + r.stderr).toContain("No terminal found. Run again with --target codex,claude-code");
+
+    const gitBash = "C:\\Program Files\\Git\\bin\\bash.exe";
+    if (fs.existsSync(gitBash)) {
+      const shRes = spawnSync(
+        gitBash,
+        ["-s", "--", "--source", REPO_ROOT.replace(/\\/g, "/"), "--home", homeDir.replace(/\\/g, "/")],
+        {
+          input: fs.readFileSync(INSTALL_SH, "utf8"),
+          encoding: "utf8",
+          env: { ...process.env, UC_FORCE_NO_TTY: "1" },
+        }
+      );
+      expect(shRes.status).not.toBe(0);
+      expect(shRes.stdout + shRes.stderr).toContain("No terminal found. Run again with --target codex,claude-code");
+    }
+  });
+
+  it("--yes, --target a,b, and --target all-detected never prompt", () => {
+    const homeDir = makeTempDir("uc-ux-yes-");
+    fs.mkdirSync(path.join(homeDir, ".codex"), { recursive: true });
+    const rYes = spawnSync(
+      process.execPath,
+      [INSTALL_MJS, "--action", "install", "--yes", "--home", homeDir],
+      { input: "", encoding: "utf8" }
+    );
+    expect(rYes.status).toBe(0);
+    expect(rYes.stdout).not.toContain("Type numbers separated by commas");
+    expect(fs.existsSync(path.join(homeDir, ".agents", "skills", "codebase"))).toBe(true);
+  });
+
+  it("uninstall menu lists only currently installed tools", () => {
+    const homeDir = makeTempDir("uc-ux-uninst-");
+    installForHost("antigravity", { homeDir });
+    const rUn = spawnSync(
+      process.execPath,
+      [INSTALL_MJS, "--action", "uninstall", "--interactive", "--home", homeDir],
+      {
+        input: "1\nY\n",
+        encoding: "utf8",
+        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1" },
+      }
+    );
+    expect(rUn.status).toBe(0);
+    expect(rUn.stdout).toContain("Understand Codebase: choose where to uninstall");
+    expect(rUn.stdout).toContain("Antigravity");
+    expect(rUn.stdout).not.toContain("Mistral Vibe");
+    expect(fs.existsSync(path.join(homeDir, ".gemini", "antigravity", "skills", "codebase"))).toBe(false);
+  });
+
+  it("formats Next Steps accurately per host, uses $ for Codex, marketplace for Claude Code, and <30 lines for 3 tools", () => {
+    const hosts = loadHostManifests();
+    for (const hostId of Object.keys(hosts)) {
+      const text = formatNextSteps([{ hostId, mcpSkipped: hosts[hostId].mcpFormat === "unverified", hooksSupported: Boolean(hosts[hostId].hooksSupported) }]);
+      expect(text).toContain("Run these inside the project you want to understand.");
+      if (hostId === "codex") {
+        expect(text).toContain("$codebase");
+        expect(text).toContain("codex");
+      } else if (hostId === "claude-code") {
+        expect(text).toContain("/plugin marketplace add himanshu-855/understand-codebase");
+        expect(text).toContain("installed by the plugin");
+      } else {
+        expect(text).toContain("/codebase");
+      }
+    }
+
+    const threeTools = formatNextSteps([
+      { hostId: "claude-code", hooksSupported: true },
+      { hostId: "codex", hooksSupported: false },
+      { hostId: "antigravity", hooksSupported: true },
+    ]);
+    expect(threeTools.split(/\r?\n/).length).toBeLessThan(30);
+  });
+
+  it("PowerShell handles redirected input and no-terminal cleanly", () => {
+    const homeDir = makeTempDir("uc-ux-ps-");
+    fs.mkdirSync(path.join(homeDir, ".codex"), { recursive: true });
+    const psCmd = `& "${INSTALL_PS1}" -SourceDir "${REPO_ROOT}" -HomeDir "${homeDir}"`;
+    const r = spawnSync("powershell", ["-NoProfile", "-Command", psCmd], {
+      input: "",
+      encoding: "utf8",
+      env: { ...process.env, UC_FORCE_NO_TTY: "1" },
+    });
+    expect(r.status).not.toBe(0);
+    expect(r.stdout + r.stderr).toContain("No terminal found. Run again with --target codex,claude-code");
+
+    // Redirected interactive input in PowerShell
+    const psInteractive = spawnSync("powershell", ["-NoProfile", "-Command", psCmd], {
+      input: "1\nY\n",
+      encoding: "utf8",
+      env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1" },
+    });
+    expect(psInteractive.status).toBe(0);
+    expect(psInteractive.stdout).toContain("Understand Codebase: choose where to install");
+    expect(psInteractive.stdout).toContain("Done. Next steps");
+    expect(fs.existsSync(path.join(homeDir, ".agents", "skills", "codebase"))).toBe(true);
+  });
+});

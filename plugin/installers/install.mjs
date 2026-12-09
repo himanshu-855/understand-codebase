@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import readline from "node:readline";
 import { pathToFileURL } from "node:url";
 
 const PLUGIN_ROOT = path.resolve(import.meta.dirname, "..");
@@ -656,14 +657,233 @@ export function runDoctor(options = {}) {
   };
 }
 
+export function formatNextSteps(entries = []) {
+  const hosts = loadHostManifests();
+  const lines = [
+    "Done. Next steps",
+    "Run these inside the project you want to understand.",
+  ];
+
+  for (const entry of entries) {
+    const hostId = entry.hostId;
+    const host = hosts[hostId];
+    if (!host) continue;
+    const prefix = host.invocationPrefix ?? "/";
+    lines.push("", host.name);
+
+    if (hostId === "claude-code") {
+      lines.push(
+        "  1. In Claude Code, run:  /plugin marketplace add himanshu-855/understand-codebase",
+        "                           /plugin install understand-codebase@understand-codebase",
+        `  2. Restart it. Start it with:  ${host.startCommand ?? "claude"}`,
+        `  3. In your project, type:  ${prefix}codebase   then:  ${prefix}codebase-dashboard`,
+        "  (Commands are installed by the plugin, not by this script.)"
+      );
+    } else if (host.kind === "cli" && host.startCommand) {
+      lines.push(
+        `  1. Start it with:  ${host.startCommand}`,
+        `  2. In your project, type:  ${prefix}codebase   then:  ${prefix}codebase-dashboard`
+      );
+    } else {
+      lines.push(
+        `  1. Restart ${host.name}, then open your project`,
+        `  2. In your project, type:  ${prefix}codebase   then:  ${prefix}codebase-dashboard`
+      );
+    }
+
+    if (entry.mcpSkipped || host.mcpFormat === "unverified") {
+      lines.push(
+        `  Note: MCP config for ${host.name} is unverified; add "${host.mcpKey ?? "mcpServers"}" manually if needed.`
+      );
+    } else if (!host.hooksSupported) {
+      lines.push(
+        `  Note: Auto-update hooks are unavailable in ${host.name}; run ${prefix}codebase manually to update.`
+      );
+    }
+  }
+
+  return lines.join("\n");
+}
+
+function createLineReader() {
+  if (process.env.UC_FORCE_NO_TTY === "1") {
+    return null;
+  }
+  let inputStream = null;
+  let fdToClose = null;
+  if (process.stdin.isTTY || process.env.UC_ALLOW_REDIRECTED_INPUT === "1") {
+    inputStream = process.stdin;
+  } else if (process.platform !== "win32") {
+    try {
+      fdToClose = fs.openSync("/dev/tty", "r");
+      inputStream = fs.createReadStream(null, { fd: fdToClose, autoClose: true });
+    } catch {
+      return null;
+    }
+  } else {
+    return null;
+  }
+
+  const rl = readline.createInterface({
+    input: inputStream,
+    output: process.stdout,
+    terminal: Boolean(inputStream.isTTY),
+  });
+  const queue = [];
+  let closed = false;
+  const waiters = [];
+
+  rl.on("line", (line) => {
+    if (waiters.length > 0) {
+      const resolve = waiters.shift();
+      resolve(line);
+    } else {
+      queue.push(line);
+    }
+  });
+  rl.on("close", () => {
+    closed = true;
+    while (waiters.length > 0) {
+      const resolve = waiters.shift();
+      resolve(null);
+    }
+  });
+
+  return {
+    ask(question) {
+      process.stdout.write(question);
+      if (queue.length > 0) {
+        return Promise.resolve(queue.shift());
+      }
+      if (closed) {
+        return Promise.resolve(null);
+      }
+      return new Promise((resolve) => waiters.push(resolve));
+    },
+    close() {
+      rl.close();
+      if (fdToClose !== null) {
+        try {
+          fs.closeSync(fdToClose);
+        } catch {
+          // ignore
+        }
+      }
+    },
+  };
+}
+
+async function promptHostSelection(action, baseDir, options = {}) {
+  const hosts = loadHostManifests();
+  const statePath = path.join(baseDir, ".understand-codebase", "installed-hosts.json");
+  const state = readInstalledState(statePath);
+  const detectedSet = new Set(options.isProject ? [] : detectInstalledHosts(baseDir));
+
+  let candidateIds;
+  if (action === "update" || action === "uninstall") {
+    candidateIds = Object.keys(state.hosts).filter((id) => Boolean(hosts[id]));
+    if (candidateIds.length === 0) {
+      console.log(`[understand-codebase] No installed hosts found to ${action}.`);
+      return [];
+    }
+  } else {
+    const allIds = Object.keys(hosts);
+    const foundFirst = allIds.filter((id) => detectedSet.has(id));
+    const rest = allIds.filter((id) => !detectedSet.has(id));
+    candidateIds = [...foundFirst, ...rest];
+  }
+
+  const reader = createLineReader();
+  if (!reader) {
+    console.error("No terminal found. Run again with --target codex,claude-code");
+    process.exit(1);
+  }
+
+  try {
+    const verb = action === "uninstall" ? "uninstall" : action === "update" ? "update" : "install";
+    console.log(`\nUnderstand Codebase: choose where to ${verb}\n`);
+    candidateIds.forEach((id, idx) => {
+      const label = hosts[id].name.padEnd(24, " ");
+      const foundTag = action === "install" && detectedSet.has(id) ? "(found)" : "";
+      console.log(`  [ ] ${idx + 1}. ${label} ${foundTag}`.trimEnd());
+    });
+    const allLabel = action === "install" ? "a. All detected" : "a. All installed";
+    console.log(`  ${allLabel}     n. None     q. Quit\n`);
+
+    let chosenIds = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const answer = await reader.ask(
+        "Type numbers separated by commas (for example 1,3), or a / q: "
+      );
+      if (answer === null) {
+        console.error("No terminal found. Run again with --target codex,claude-code");
+        process.exit(1);
+      }
+      const trimmed = answer.trim().toLowerCase();
+      if (trimmed === "q" || trimmed === "n") {
+        console.log("Cancelled.");
+        process.exit(0);
+      }
+      if (trimmed === "a") {
+        const allPool =
+          action === "install"
+            ? candidateIds.filter((id) => detectedSet.has(id))
+            : candidateIds;
+        if (allPool.length === 0) {
+          console.log("No detected tools found. Choose numbers from the list, or q to quit.");
+          continue;
+        }
+        chosenIds = allPool;
+        break;
+      }
+      if (!trimmed) {
+        console.log("Empty input. Enter numbers separated by commas, or a / n / q.");
+        continue;
+      }
+      const parts = trimmed.split(",").map((p) => p.trim()).filter(Boolean);
+      const invalid = parts.some((p) => !/^\d+$/.test(p));
+      if (invalid || parts.length === 0) {
+        console.log(`Invalid input "${answer.trim()}". Enter numbers 1-${candidateIds.length}, or a / n / q.`);
+        continue;
+      }
+      const nums = parts.map((p) => Number.parseInt(p, 10));
+      const outOfRange = nums.find((n) => n < 1 || n > candidateIds.length);
+      if (outOfRange !== undefined) {
+        console.log(`Number ${outOfRange} is out of range (1-${candidateIds.length}).`);
+        continue;
+      }
+      chosenIds = [...new Set(nums.map((n) => candidateIds[n - 1]))];
+      break;
+    }
+
+    if (!chosenIds) {
+      console.error("Too many invalid attempts.");
+      process.exit(1);
+    }
+
+    const chosenNames = chosenIds.map((id) => hosts[id].name).join(" and ");
+    const actionCap = verb.charAt(0).toUpperCase() + verb.slice(1);
+    const confirm = await reader.ask(`${actionCap} for ${chosenNames}? [Y/n] `);
+    if (confirm !== null && confirm.trim().toLowerCase() === "n") {
+      console.log("Cancelled.");
+      process.exit(0);
+    }
+    return chosenIds;
+  } finally {
+    reader.close();
+  }
+}
+
 function parseCliArgs(argv) {
-  let target = "antigravity";
+  let target = "";
   let targetDir = process.cwd();
   let homeDir = os.homedir();
   let action = "install";
   let dryRun = false;
   let json = false;
   let project = false;
+  let yes = false;
+  let interactive = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--target" && argv[i + 1]) {
@@ -680,9 +900,13 @@ function parseCliArgs(argv) {
       json = true;
     } else if (arg === "--project") {
       project = true;
+    } else if (arg === "--yes" || arg === "-y") {
+      yes = true;
+    } else if (arg === "--interactive") {
+      interactive = true;
     }
   }
-  return { target, targetDir, homeDir, action, dryRun, json, project };
+  return { target, targetDir, homeDir, action, dryRun, json, project, yes, interactive };
 }
 
 const isMain =
@@ -690,9 +914,8 @@ const isMain =
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isMain) {
-  const { target, targetDir, homeDir, action, dryRun, json, project } = parseCliArgs(
-    process.argv.slice(2)
-  );
+  const { target, targetDir, homeDir, action, dryRun, json, project, yes, interactive } =
+    parseCliArgs(process.argv.slice(2));
 
   if (action === "doctor") {
     const report = runDoctor({ homeDir, targetDir, project });
@@ -713,12 +936,25 @@ if (isMain) {
     process.exit(0);
   }
 
+  const baseDir = project ? path.resolve(targetDir) : path.resolve(homeDir);
   let targets;
-  if (target === "all") {
+  let claudeMarketplaceOnly = false;
+  const effectiveTarget = target || (yes ? "all-detected" : interactive ? "" : "all-detected");
+
+  if (!effectiveTarget) {
+    const picked = await promptHostSelection(action, baseDir, { isProject: project });
+    if (action === "install" && picked.includes("claude-code")) {
+      claudeMarketplaceOnly = true;
+      targets = picked.filter((id) => id !== "claude-code");
+    } else {
+      targets = picked;
+    }
+  } else if (effectiveTarget === "all") {
     targets = listSupportedHosts();
-  } else if (target === "all-detected") {
+  } else if (effectiveTarget === "all-detected") {
     const detected = detectInstalledHosts(homeDir);
     if (detected.includes("claude-code")) {
+      claudeMarketplaceOnly = true;
       console.log(
         "[understand-codebase] Detected Claude Code: install via marketplace instead of ~/.claude/skills fallback:\n  /plugin marketplace add himanshu-855/understand-codebase\n  /plugin install understand-codebase@understand-codebase"
       );
@@ -728,7 +964,7 @@ if (isMain) {
       targets = ["antigravity"];
     }
   } else {
-    targets = target.split(",").map((s) => s.trim()).filter(Boolean);
+    targets = effectiveTarget.split(",").map((s) => s.trim()).filter(Boolean);
   }
 
   const results = targets.map((h) =>
@@ -736,24 +972,29 @@ if (isMain) {
   );
   if (json) {
     console.log(JSON.stringify(results, null, 2));
-  } else {
+  } else if (action === "uninstall") {
     for (const r of results) {
-      if (r.action === "uninstall") {
-        console.log(
-          `[understand-codebase] ${r.hostName}: removed ${r.removed?.length ?? 0} item(s).`
-        );
-      } else {
-        const hooksLabel = r.hooksSupported ? r.hooksConfigPath : "not supported";
-        const cmd = `${r.invocationPrefix}codebase`;
-        console.log(
-          `[understand-codebase] ${r.hostName} (${r.action}): ${r.skillsInstalled.length} skills -> ${r.bundleDest} | MCP: ${r.mcpConfigPath ?? "unverified (skipped)"} | Hooks: ${hooksLabel} | Run: ${cmd}`
-        );
-        if (r.marketplaceFallback) {
-          console.log(
-            `[understand-codebase] Note: Claude Code primary install is via marketplace (/plugin marketplace add himanshu-855/understand-codebase). Do not install both or commands will appear twice.`
-          );
-        }
-      }
+      console.log(
+        `[understand-codebase] ${r.hostName}: removed ${r.removed?.length ?? 0} item(s).`
+      );
+    }
+  } else {
+    const hosts = loadHostManifests();
+    const nextEntries = results.map((r) => ({
+      hostId: r.hostId,
+      mcpSkipped: hosts[r.hostId]?.mcpFormat === "unverified",
+      hooksSupported: r.hooksSupported,
+    }));
+    if (claudeMarketplaceOnly) {
+      nextEntries.unshift({
+        hostId: "claude-code",
+        mcpSkipped: false,
+        hooksSupported: true,
+      });
+    }
+    if (nextEntries.length > 0) {
+      console.log("");
+      console.log(formatNextSteps(nextEntries));
     }
   }
 }

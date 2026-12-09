@@ -7,6 +7,7 @@ HOME_DIR="${HOME}"
 TARGET_DIR="$(pwd)"
 SOURCE_DIR=""
 PROJECT_FLAG=""
+YES_FLAG=""
 REPO_URL="https://github.com/himanshu-855/understand-codebase.git"
 
 while [[ $# -gt 0 ]]; do
@@ -18,6 +19,7 @@ while [[ $# -gt 0 ]]; do
     --source) SOURCE_DIR="$2"; shift 2 ;;
     --repo) REPO_URL="$2"; shift 2 ;;
     --project) PROJECT_FLAG="--project"; shift ;;
+    --yes|-y) YES_FLAG="--yes"; shift ;;
     *) echo "[understand-codebase] Unknown argument: $1" >&2; exit 1 ;;
   esac
 done
@@ -37,6 +39,26 @@ if [[ "$NODE_MAJOR" -lt 22 ]]; then
 fi
 
 UC_HOME="${HOME_DIR}/.understand-codebase"
+
+run_installer() {
+  local script="$1"; shift
+  if [[ -z "$TARGET" && -z "$YES_FLAG" ]]; then
+    if [[ "${UC_FORCE_NO_TTY:-0}" == "1" ]]; then
+      node "$script" "$@" --interactive
+    elif [[ -t 0 || "${UC_ALLOW_REDIRECTED_INPUT:-0}" == "1" ]]; then
+      node "$script" "$@" --interactive
+    elif (true </dev/tty) 2>/dev/null; then
+      node "$script" "$@" --interactive </dev/tty
+    else
+      node "$script" "$@" --interactive
+    fi
+  else
+    local t_args=()
+    [[ -n "$TARGET" ]] && t_args+=(--target "$TARGET")
+    [[ -n "$YES_FLAG" ]] && t_args+=("$YES_FLAG")
+    node "$script" "$@" "${t_args[@]}"
+  fi
+}
 
 if [[ "$ACTION" == "doctor" ]]; then
   INSTALLER_MJS="${SOURCE_DIR:-$UC_HOME}/plugin/installers/install.mjs"
@@ -61,15 +83,9 @@ if [[ "$ACTION" == "uninstall" ]]; then
     fi
   fi
   if [[ -f "$INSTALLER_MJS" ]]; then
-    if [[ -z "$TARGET" && -f "${UC_HOME}/installed-hosts.json" ]]; then
-      TARGET="$(node -e "const fs=require('fs');const s=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));console.log(Object.keys(s.hosts||{}).join(','));" "${UC_HOME}/installed-hosts.json" 2>/dev/null || true)"
-    fi
-    TARGET="${TARGET:-antigravity}"
-    node "$INSTALLER_MJS" --action uninstall --target "$TARGET" --home "$HOME_DIR" --dir "$TARGET_DIR" $PROJECT_FLAG
-    echo "[understand-codebase] uninstall complete for target '$TARGET'."
-    exit 0
+    run_installer "$INSTALLER_MJS" --action uninstall --home "$HOME_DIR" --dir "$TARGET_DIR" $PROJECT_FLAG
+    exit $?
   fi
-  # Fallback piped uninstall if ~/.understand-codebase was already missing
   TARGET="${TARGET:-antigravity}"
   for s in codebase codebase-chat codebase-dashboard codebase-diff codebase-domain codebase-explain codebase-figma codebase-knowledge codebase-onboard; do
     rm -rf "${HOME_DIR}/.gemini/antigravity/skills/${s}" "${HOME_DIR}/.agents/skills/${s}"
@@ -100,31 +116,4 @@ fi
 INSTALLER_MJS="${REPO_ROOT}/plugin/installers/install.mjs"
 [[ -f "$INSTALLER_MJS" ]] || fail_clean "Installer script not found at $INSTALLER_MJS."
 
-if [[ -z "$TARGET" ]]; then
-  DETECTED_RAW="$(node -e "import('${INSTALLER_MJS}').then(m=>console.log(m.detectInstalledHosts('${HOME_DIR}').join(',')))" 2>/dev/null || true)"
-  if [[ ",${DETECTED_RAW}," == *",claude-code,"* ]]; then
-    echo "[understand-codebase] Detected Claude Code: install via marketplace instead of ~/.claude/skills fallback:"
-    echo "  /plugin marketplace add himanshu-855/understand-codebase"
-    echo "  /plugin install understand-codebase@understand-codebase"
-  fi
-  DETECTED="$(printf '%s' "$DETECTED_RAW" | tr ',' '\n' | grep -v '^claude-code$' | paste -sd',' - || true)"
-  if [[ -n "$DETECTED" ]]; then
-    if [[ -t 0 ]]; then
-      read -r -p "[understand-codebase] Found ${DETECTED}. Install for detected hosts? [Y/n] " REPLY
-      if [[ -z "$REPLY" || "$REPLY" =~ ^[Yy]$ ]]; then
-        TARGET="$DETECTED"
-      else
-        TARGET="antigravity"
-      fi
-    else
-      TARGET="$DETECTED"
-    fi
-  elif [[ ",${DETECTED_RAW}," == *",claude-code,"* ]]; then
-    exit 0
-  else
-    TARGET="antigravity"
-  fi
-fi
-
-node "$INSTALLER_MJS" --action "$ACTION" --target "$TARGET" --home "$HOME_DIR" --dir "$TARGET_DIR" $PROJECT_FLAG
-echo "[understand-codebase] $ACTION complete for target '$TARGET'. Restart your AI tool to use Understand Codebase."
+run_installer "$INSTALLER_MJS" --action "$ACTION" --home "$HOME_DIR" --dir "$TARGET_DIR" $PROJECT_FLAG

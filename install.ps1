@@ -6,7 +6,8 @@ param(
   [string]$TargetDir = (Get-Location).Path,
   [string]$SourceDir = "",
   [string]$RepoUrl = "https://github.com/himanshu-855/understand-codebase.git",
-  [switch]$Project
+  [switch]$Project,
+  [switch]$Yes
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,6 +29,23 @@ if (-not $nodeVerRaw -or ([int]$nodeVerRaw -lt 22)) {
 $ucHome = Join-Path $HomeDir ".understand-codebase"
 $projectArgs = if ($Project) { @("--project") } else { @() }
 
+function Invoke-InstallerMjs([string]$ScriptPath, [string[]]$BaseArgs) {
+  $extra = @()
+  if ($Target) {
+    $extra += @("--target", $Target)
+  } elseif ($Yes) {
+    $extra += "--yes"
+  } else {
+    $extra += "--interactive"
+    if ($env:UC_FORCE_NO_TTY -ne "1" -and (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected) -and $env:UC_ALLOW_REDIRECTED_INPUT -ne "1") {
+      Write-Host "No terminal found. Run again with --target codex,claude-code" -ForegroundColor Red
+      exit 1
+    }
+  }
+  & node $ScriptPath @BaseArgs @extra
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+
 if ($Action -eq "doctor") {
   $baseRoot = if ($SourceDir) { $SourceDir } elseif (Test-Path (Join-Path $ucHome "plugin\installers\install.mjs")) { $ucHome } else { $PSScriptRoot }
   if (-not $baseRoot) { Fail-Clean "Understand Codebase is not installed at $ucHome." }
@@ -40,16 +58,7 @@ if ($Action -eq "uninstall") {
   $baseRoot = if ($SourceDir) { $SourceDir } elseif (Test-Path (Join-Path $ucHome "plugin\installers\install.mjs")) { $ucHome } else { $PSScriptRoot }
   if ($baseRoot -and (Test-Path (Join-Path $baseRoot "plugin\installers\install.mjs"))) {
     $installerMjs = Join-Path $baseRoot "plugin\installers\install.mjs"
-    if (-not $Target) {
-      $stateFile = Join-Path $ucHome "installed-hosts.json"
-      if (Test-Path $stateFile) {
-        $Target = (& node -e "const fs=require('fs');try{const s=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));console.log(Object.keys(s.hosts||{}).join(','));}catch{}" $stateFile)
-      }
-      if (-not $Target) { $Target = "antigravity" }
-    }
-    & node $installerMjs --action uninstall --target $Target --home $HomeDir --dir $TargetDir @projectArgs
-    if ($LASTEXITCODE -ne 0) { Fail-Clean "Uninstall failed." }
-    Write-Host "[understand-codebase] uninstall complete for target '$Target'." -ForegroundColor Green
+    Invoke-InstallerMjs $installerMjs (@("--action", "uninstall", "--home", $HomeDir, "--dir", $TargetDir) + $projectArgs)
     return
   }
   foreach ($s in @("codebase","codebase-chat","codebase-dashboard","codebase-diff","codebase-domain","codebase-explain","codebase-figma","codebase-knowledge","codebase-onboard")) {
@@ -92,34 +101,4 @@ if (-not (Test-Path $installerMjs)) {
   Fail-Clean "Installer script not found at $installerMjs."
 }
 
-if (-not $Target) {
-  $fileUrl = ([System.Uri]$installerMjs).AbsoluteUri
-  $detectedRaw = (& node -e "import('${fileUrl}').then(m=>console.log(m.detectInstalledHosts(process.argv[1]).join(',')))" $HomeDir 2>$null)
-  $detectedArr = if ($detectedRaw) { $detectedRaw -split ',' | Where-Object { $_ } } else { @() }
-  if ($detectedArr -contains "claude-code") {
-    Write-Host "[understand-codebase] Detected Claude Code: install via marketplace instead of ~/.claude/skills fallback:"
-    Write-Host "  /plugin marketplace add himanshu-855/understand-codebase"
-    Write-Host "  /plugin install understand-codebase@understand-codebase"
-  }
-  $filteredArr = $detectedArr | Where-Object { $_ -ne "claude-code" }
-  $detected = $filteredArr -join ','
-  if ($detected) {
-    if ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
-      $ans = Read-Host "[understand-codebase] Found $detected. Install for detected hosts? [Y/n]"
-      if (-not $ans -or $ans -match '^[Yy]$') { $Target = $detected } else { $Target = "antigravity" }
-    } else {
-      $Target = $detected
-    }
-  } elseif ($detectedArr -contains "claude-code") {
-    return
-  } else {
-    $Target = "antigravity"
-  }
-}
-
-& node $installerMjs --action $Action --target $Target --home $HomeDir --dir $TargetDir @projectArgs
-if ($LASTEXITCODE -ne 0) {
-  Fail-Clean "Installation failed."
-}
-
-Write-Host "[understand-codebase] $Action complete for target '$Target'. Restart your AI tool to use Understand Codebase." -ForegroundColor Green
+Invoke-InstallerMjs $installerMjs (@("--action", $Action, "--home", $HomeDir, "--dir", $TargetDir) + $projectArgs)

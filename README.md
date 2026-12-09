@@ -32,7 +32,7 @@ Requires **Node.js 22+** and **Git** (no `pnpm`, no Python, and no manual build 
 
 ### 1. Install (one command)
 
-Global install creates a shallow clone of this repository in `~/.understand-codebase/` (so it includes the repository's docs and source alongside `plugin/bundle/`), links or copies the skills into your detected AI tools, and updates via `git pull`.
+Global install creates a shallow clone of this repository in `~/.understand-codebase/` (so it includes the repository's docs and source alongside `plugin/bundle/`), lets you pick which AI coding tools to configure from an interactive menu, and prints exact next steps for each tool. For non-interactive/CI runs, pass `--target <id>[,<id>]` or `--yes`. Updates use `git pull`.
 
 **Windows (PowerShell — Antigravity global install):**
 

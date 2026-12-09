@@ -12,6 +12,8 @@
       "mcpKey": "mcpServers",
       "hooksSupported": true,
       "invocationPrefix": "/",
+      "kind": "desktop",
+      "startCommand": null,
       "supportsSubagents": true,
       "docUrl": "https://antigravity.google/docs"
     },
@@ -27,6 +29,8 @@
       "mcpKey": "mcpServers",
       "hooksSupported": true,
       "invocationPrefix": "/",
+      "kind": "cli",
+      "startCommand": "claude",
       "supportsSubagents": true,
       "marketplaceFallback": true,
       "docUrl": "https://docs.anthropic.com/en/docs/claude-code/skills"
@@ -43,6 +47,8 @@
       "mcpKey": "mcp_servers",
       "hooksSupported": false,
       "invocationPrefix": "$",
+      "kind": "cli",
+      "startCommand": "codex",
       "supportsSubagents": false,
       "docUrl": "https://developers.openai.com/codex/skills"
     },
@@ -58,6 +64,8 @@
       "mcpKey": "mcpServers",
       "hooksSupported": false,
       "invocationPrefix": "/",
+      "kind": "cli",
+      "startCommand": "gemini",
       "supportsSubagents": false,
       "docUrl": "https://geminicli.com/docs/cli/skills/"
     },
@@ -73,6 +81,8 @@
       "mcpKey": "mcp",
       "hooksSupported": false,
       "invocationPrefix": "/",
+      "kind": "cli",
+      "startCommand": "opencode",
       "supportsSubagents": false,
       "docUrl": "https://opencode.ai/docs/skills/"
     },
@@ -148,6 +158,8 @@
       "mcpKey": "mcpServers",
       "hooksSupported": false,
       "invocationPrefix": "/",
+      "kind": "cli",
+      "startCommand": "kimi",
       "supportsSubagents": false,
       "docUrl": "https://www.kimi.com/coding/docs/en/kimi-cli.html"
     },
@@ -193,6 +205,8 @@
       "mcpKey": null,
       "hooksSupported": false,
       "invocationPrefix": "/",
+      "kind": "cli",
+      "startCommand": "pi",
       "supportsSubagents": false,
       "docUrl": "https://pi.dev/"
     },

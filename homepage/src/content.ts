@@ -16,7 +16,7 @@ export const INSTALL_OS = [
 ];
 
 export const INSTALL_STEPS = [
-  { title: "Run one command", text: "It finds the AI coding tools on your computer and adds Understand Codebase to each of them. Nothing is built or compiled." },
+  { title: "Run one command, choose your tools", text: "It detects the AI coding tools on your computer, lets you pick which ones to configure, and prints exact next steps for each. Nothing is built or compiled." },
   { title: "Restart your tool", text: "Close it and open it again so the new commands appear." },
   { title: "Run /codebase in a project", text: "Then run /codebase-dashboard to open the map. Codex uses $codebase instead of /codebase." },
 ];
