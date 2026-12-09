@@ -388,6 +388,149 @@ describe("INSTALLER_UX_SPEC", () => {
     expect(await p3).toBeNull();
   });
 
+  it("checkbox selector redraws in place with ANSI cursor sequences, scrolling window, and Ctrl+C cleanup", async () => {
+    function replayAnsiScreen(raw: string): string {
+      const screen: string[] = [""];
+      let row = 0;
+      let col = 0;
+      let i = 0;
+      while (i < raw.length) {
+        if (raw[i] === "\x1B" && raw[i + 1] === "[") {
+          const end = raw.slice(i + 2).search(/[A-Za-z]/);
+          if (end >= 0) {
+            const body = raw.slice(i + 2, i + 2 + end);
+            const code = raw[i + 2 + end];
+            if (code === "A") {
+              const n = Number.parseInt(body || "1", 10);
+              row = Math.max(0, row - n);
+            } else if (code === "J" && (body === "0" || body === "")) {
+              screen[row] = screen[row].slice(0, col);
+              screen.splice(row + 1);
+            }
+            i += 3 + end;
+            continue;
+          }
+        }
+        if (raw[i] === "\r") {
+          col = 0;
+        } else if (raw[i] === "\n") {
+          row += 1;
+          col = 0;
+          while (screen.length <= row) screen.push("");
+        } else {
+          const line = screen[row] ?? "";
+          screen[row] = line.slice(0, col) + raw[i] + line.slice(col + 1);
+          col += 1;
+        }
+        i += 1;
+      }
+      return screen.join("\n").trim();
+    }
+
+    class FakeKeyStream extends EventEmitter {
+      isTTY = true;
+      isRaw = false;
+      setRawMode(val: boolean) {
+        this.isRaw = val;
+      }
+      pause() {}
+      resume() {}
+    }
+
+    const fakeIn = new FakeKeyStream();
+    const outChunks: string[] = [];
+    const fakeOut = {
+      isTTY: true,
+      rows: 24,
+      write(chunk: string) {
+        outChunks.push(chunk);
+        return true;
+      },
+    };
+
+    const items = [
+      { id: "antigravity", name: "Antigravity", found: true },
+      { id: "codex", name: "OpenAI Codex CLI", found: true },
+      { id: "cursor", name: "Cursor", found: false },
+    ];
+
+    const promise = runCheckboxSelector(items, {
+      input: fakeIn as unknown as NodeJS.ReadStream,
+      output: fakeOut as unknown as NodeJS.WriteStream,
+      title: "Understand Codebase: choose where to install",
+    });
+
+    // Send Down, Space, Down, Space, Enter
+    fakeIn.emit("keypress", "", { name: "down" });
+    fakeIn.emit("keypress", " ", { name: "space" });
+    fakeIn.emit("keypress", "", { name: "down" });
+    fakeIn.emit("keypress", " ", { name: "space" });
+    fakeIn.emit("keypress", "\r", { name: "return" });
+
+    expect(await promise).toEqual(["codex", "cursor"]);
+    const rawOut = outChunks.join("");
+    expect(rawOut.startsWith("\x1B[?25l")).toBe(true);
+    expect(rawOut.endsWith("\x1B[?25h")).toBe(true);
+    const redrawParts = rawOut.split("\r\x1B[0J");
+    expect(redrawParts.length - 1).toBe(5);
+    for (const part of redrawParts.slice(0, -1)) {
+      expect(part.endsWith("A")).toBe(true);
+    }
+
+    const finalScreen = replayAnsiScreen(rawOut);
+    expect(finalScreen).not.toContain("choose where to install");
+    expect(finalScreen).toContain("Selected:");
+
+    // Scrolling window when terminal height is small (rows: 8 with 15 items)
+    const manyItems = Array.from({ length: 15 }, (_, idx) => ({
+      id: `host-${idx + 1}`,
+      name: `Host ${idx + 1}`,
+      found: false,
+    }));
+    const scrollIn = new FakeKeyStream();
+    const scrollOutChunks: string[] = [];
+    const scrollOut = {
+      isTTY: true,
+      rows: 8,
+      write(chunk: string) {
+        scrollOutChunks.push(chunk);
+        return true;
+      },
+    };
+    const scrollPromise = runCheckboxSelector(manyItems, {
+      input: scrollIn as unknown as NodeJS.ReadStream,
+      output: scrollOut as unknown as NodeJS.WriteStream,
+      title: "Understand Codebase: choose where to install",
+    });
+    expect(scrollOutChunks.join("")).toContain("... ");
+    scrollIn.emit("keypress", "\r", { name: "return" });
+    await scrollPromise;
+
+    // Ctrl+C restores raw mode + cursor and calls onInterrupt with 130
+    const ctrlIn = new FakeKeyStream();
+    const ctrlChunks: string[] = [];
+    let interruptCode: number | undefined;
+    const ctrlPromise = runCheckboxSelector(items, {
+      input: ctrlIn as unknown as NodeJS.ReadStream,
+      output: {
+        isTTY: true,
+        rows: 24,
+        write(c: string) {
+          ctrlChunks.push(c);
+          return true;
+        },
+      } as unknown as NodeJS.WriteStream,
+      onInterrupt: (code: number) => {
+        interruptCode = code;
+      },
+    });
+    ctrlIn.emit("keypress", "\u0003", { name: "c", ctrl: true });
+    expect(await ctrlPromise).toBeNull();
+    expect(ctrlIn.isRaw).toBe(false);
+    expect(interruptCode).toBe(130);
+    expect(ctrlChunks.join("")).toContain("\x1B[?25h");
+  });
+
   it("audits detectDirs per host (no shared ~/.vscode or ~/.agents) and detects CLI commands on PATH", () => {
     const hosts = loadHostManifests();
     for (const [hostId, host] of Object.entries(hosts)) {

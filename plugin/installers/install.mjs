@@ -842,17 +842,61 @@ export function runCheckboxSelector(items, options = {}) {
   return new Promise((resolve) => {
     const ticked = new Set();
     let cursor = 0;
+    let scrollOffset = 0;
+    let lastLineCount = 0;
+    let cursorHidden = false;
+
+    const showCursor = () => {
+      if (cursorHidden) {
+        output.write("\x1B[?25h");
+        cursorHidden = false;
+      }
+    };
+
+    const onProcessExit = () => {
+      showCursor();
+    };
+    process.once("exit", onProcessExit);
+
+    const clearRendered = () => {
+      if (lastLineCount > 0) {
+        output.write(`\x1B[${lastLineCount}A\r\x1B[0J`);
+        lastLineCount = 0;
+      }
+    };
 
     const render = () => {
-      const lines = ["", title, ""];
-      items.forEach((item, idx) => {
+      const rows = typeof output.rows === "number" && output.rows > 0 ? output.rows : 24;
+      const maxVisible = Math.max(3, rows - 6);
+      if (cursor < scrollOffset) scrollOffset = cursor;
+      if (cursor >= scrollOffset + maxVisible) {
+        scrollOffset = cursor - maxVisible + 1;
+      }
+      const end = Math.min(items.length, scrollOffset + maxVisible);
+
+      const lines = [title, ""];
+      if (scrollOffset > 0) {
+        lines.push(`  ... ${scrollOffset} more above`);
+      }
+      for (let idx = scrollOffset; idx < end; idx++) {
+        const item = items[idx];
         const pointer = idx === cursor ? ">" : " ";
         const mark = ticked.has(item.id) ? "[x]" : "[ ]";
         const foundTag = item.found ? " (found)" : "";
         lines.push(`${pointer} ${mark} ${idx + 1}. ${item.name}${foundTag}`);
-      });
+      }
+      if (end < items.length) {
+        lines.push(`  ... ${items.length - end} more below`);
+      }
       lines.push("", "Up/Down move, Space select, Enter confirm (A toggle found, Q quit)");
-      output.write(`${lines.join("\n")}\n`);
+
+      const frame = `${lines.join("\n")}\n`;
+      if (lastLineCount > 0) {
+        output.write(`\x1B[${lastLineCount}A\r\x1B[0J${frame}`);
+      } else {
+        output.write(frame);
+      }
+      lastLineCount = lines.length;
     };
 
     readline.emitKeypressEvents(input);
@@ -865,6 +909,7 @@ export function runCheckboxSelector(items, options = {}) {
     }
 
     const cleanup = () => {
+      process.removeListener("exit", onProcessExit);
       input.removeListener("keypress", onKeypress);
       if (typeof input.setRawMode === "function") {
         input.setRawMode(prevRaw);
@@ -872,13 +917,19 @@ export function runCheckboxSelector(items, options = {}) {
       if (typeof input.pause === "function") {
         input.pause();
       }
+      showCursor();
     };
 
     const onKeypress = (_str, key = {}) => {
       if (key.ctrl && key.name === "c") {
+        clearRendered();
         cleanup();
-        resolve(null);
-        return;
+        if (typeof options.onInterrupt === "function") {
+          options.onInterrupt(130);
+          resolve(null);
+          return;
+        }
+        process.exit(130);
       }
       if (key.name === "up" || key.name === "k") {
         cursor = (cursor - 1 + items.length) % items.length;
@@ -904,15 +955,23 @@ export function runCheckboxSelector(items, options = {}) {
         }
         render();
       } else if (key.name === "q" || key.name === "escape") {
+        clearRendered();
         cleanup();
         resolve(null);
       } else if (key.name === "return" || key.name === "enter") {
+        clearRendered();
+        const pickedItems = items.filter((i) => ticked.has(i.id));
+        const summary =
+          pickedItems.length > 0 ? pickedItems.map((i) => i.name).join(", ") : "(none)";
+        output.write(`Selected: ${summary}\n`);
         cleanup();
-        resolve(items.filter((i) => ticked.has(i.id)).map((i) => i.id));
+        resolve(pickedItems.map((i) => i.id));
       }
     };
 
     input.on("keypress", onKeypress);
+    output.write("\x1B[?25l");
+    cursorHidden = true;
     render();
   });
 }
@@ -940,7 +999,9 @@ async function promptHostSelection(action, baseDir, options = {}) {
   const canUseRawCheckbox =
     process.env.UC_FORCE_NO_TTY !== "1" &&
     process.env.UC_ALLOW_REDIRECTED_INPUT !== "1" &&
+    process.env.TERM !== "dumb" &&
     Boolean(process.stdin.isTTY) &&
+    Boolean(process.stdout.isTTY) &&
     typeof process.stdin.setRawMode === "function";
 
   let chosenIds = null;
