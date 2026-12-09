@@ -1,8 +1,12 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { startDashboardServer } from "../server.mjs";
+
+const SERVER_MJS = path.resolve(import.meta.dirname, "../server.mjs");
 
 const tempDirs: string[] = [];
 const openServers: Array<{ close: (cb: () => void) => void }> = [];
@@ -157,4 +161,64 @@ describe("dashboard local server", () => {
     );
     expect(res.status).toBe(403);
   });
+
+  it("starts detached in background, prints URL and exits 0, reuses .uc/server.json, retries busy ports, and stops with --stop", async () => {
+    const dir = makeTempProject();
+
+    // Occupy an ephemeral port so server.mjs --port <busyPort> must retry to busyPort + 1
+    const blocker = http.createServer((_req, res) => res.end("busy"));
+    await new Promise<void>((resolve) => blocker.listen(0, "127.0.0.1", () => resolve()));
+    const busyPort = (blocker.address() as { port: number }).port;
+    openServers.push(blocker);
+
+    try {
+      // 1. First launch (with timeout 8000): starts in background, prints URL, exits 0
+      const r1 = spawnSync(
+        process.execPath,
+        [SERVER_MJS, dir, "--port", String(busyPort)],
+        { encoding: "utf8", timeout: 15000 }
+      );
+      expect(r1.status, `stdout=${r1.stdout}\nstderr=${r1.stderr}\nerr=${String(r1.error)}\nhasServerJson=${fs.existsSync(path.join(dir, ".uc", "server.json"))}`).toBe(0);
+      const urlMatch1 = /http:\/\/127\.0\.0\.1:(\d+)\/\?token=([a-f0-9]+)/.exec(r1.stdout);
+      expect(urlMatch1).not.toBeNull();
+      const launchedPort = Number(urlMatch1![1]);
+      expect(launchedPort).toBeGreaterThan(busyPort);
+      expect(launchedPort).toBeLessThanOrEqual(busyPort + 20);
+
+      // .uc/server.json exists and background server responds
+      const serverJsonPath = path.join(dir, ".uc", "server.json");
+      expect(fs.existsSync(serverJsonPath)).toBe(true);
+      const serverMeta = JSON.parse(fs.readFileSync(serverJsonPath, "utf8")) as {
+        pid: number;
+        port: number;
+        url: string;
+      };
+      expect(serverMeta.port).toBe(launchedPort);
+      expect(serverMeta.pid).toBeGreaterThan(0);
+
+      const liveRes = await fetch(`${serverMeta.url.replace("/?", "/knowledge-graph.json?")}`);
+      expect(liveRes.status).toBe(200);
+
+      // 2. Second launch for same project: prints same URL and exits 0 without starting another
+      const r2 = spawnSync(
+        process.execPath,
+        [SERVER_MJS, dir, "--port", String(busyPort)],
+        { encoding: "utf8", timeout: 15000 }
+      );
+      expect(r2.status).toBe(0);
+      expect(r2.stdout).toContain(serverMeta.url);
+
+      // 3. --stop shuts down background server and removes .uc/server.json
+      const rStop = spawnSync(
+        process.execPath,
+        [SERVER_MJS, dir, "--stop"],
+        { encoding: "utf8", timeout: 15000 }
+      );
+      expect(rStop.status).toBe(0);
+      expect(fs.existsSync(serverJsonPath)).toBe(false);
+    } finally {
+      // Ensure cleanup even on failure
+      spawnSync(process.execPath, [SERVER_MJS, dir, "--stop"], { encoding: "utf8", timeout: 3000 });
+    }
+  }, 30000);
 });

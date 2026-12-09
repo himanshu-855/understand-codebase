@@ -30126,7 +30126,7 @@ function ensureUcGitignore(rootDir) {
   const ucDir = getUcDir(rootDir);
   fs4.mkdirSync(ucDir, { recursive: true });
   const gitignorePath = path3.join(ucDir, ".gitignore");
-  const required2 = ["intermediate/", "diff-overlay.json"];
+  const required2 = ["intermediate/", "diff-overlay.json", "server.json"];
   let existing = "";
   if (fs4.existsSync(gitignorePath)) {
     existing = fs4.readFileSync(gitignorePath, "utf8");

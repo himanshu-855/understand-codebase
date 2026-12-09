@@ -8,12 +8,12 @@ description: Start the local interactive knowledge graph dashboard for a reposit
 Usage:
 
 ```text
-/codebase-dashboard [path] [--port <port>]
+/codebase-dashboard [path] [--port <port>] [--foreground] [--stop]
 ```
 
 ## Steps
 
-1. Start the local server (listens on `127.0.0.1` only with a random session token):
+1. Start the local server (starts in background on `127.0.0.1` with a random session token, prints the URL, and exits 0):
 
 ```bash
 node plugin/skills/codebase-dashboard/server.mjs "<path>"

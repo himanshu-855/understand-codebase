@@ -9829,10 +9829,12 @@ var require_graphology_communities_louvain = __commonJS({
 });
 
 // plugin/skills/codebase-dashboard/server.mjs
-import crypto2 from "node:crypto";
+import { spawn } from "node:child_process";
+import crypto3 from "node:crypto";
 import fs6 from "node:fs";
 import http from "node:http";
 import path6 from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 // plugin/packages/core/dist/types.js
@@ -30094,11 +30096,29 @@ function getGitCommitHash(rootDir) {
 }
 
 // plugin/packages/core/dist/persistence.js
+import crypto from "node:crypto";
 import fs4 from "node:fs";
 import path3 from "node:path";
 var UC_DIR_NAME = ".uc";
 function getUcDir(rootDir) {
   return path3.join(path3.resolve(rootDir), UC_DIR_NAME);
+}
+function writeJsonAtomic(filePath, data) {
+  const dir = path3.dirname(filePath);
+  fs4.mkdirSync(dir, { recursive: true });
+  const suffix = crypto.randomBytes(6).toString("hex");
+  const tempPath = path3.join(dir, `.${path3.basename(filePath)}.${process.pid}.${suffix}.tmp`);
+  const serialized = `${JSON.stringify(data, null, 2)}
+`;
+  try {
+    fs4.writeFileSync(tempPath, serialized, "utf8");
+    fs4.renameSync(tempPath, filePath);
+  } catch (error62) {
+    if (fs4.existsSync(tempPath)) {
+      fs4.rmSync(tempPath, { force: true });
+    }
+    throw error62;
+  }
 }
 function readJsonIfExists(filePath) {
   if (!fs4.existsSync(filePath)) {
@@ -38539,7 +38559,7 @@ var BatchOutputSchema = external_exports.object({
 });
 
 // plugin/packages/core/dist/staleness.js
-import crypto from "node:crypto";
+import crypto2 from "node:crypto";
 import fs5 from "node:fs";
 import path5 from "node:path";
 function checkGraphStaleness(rootDir) {
@@ -38570,7 +38590,7 @@ function checkGraphStaleness(rootDir) {
       }
       if (file2.language !== "env") {
         const content = fs5.readFileSync(path5.join(resolved, file2.path), "utf8");
-        const hash2 = crypto.createHash("sha256").update(content, "utf8").digest("hex");
+        const hash2 = crypto2.createHash("sha256").update(content, "utf8").digest("hex");
         if (hash2 !== prev.contentHash) {
           changedFiles.push(file2.path);
         }
@@ -38665,7 +38685,7 @@ function safeCompareToken(provided, expected) {
   if (providedBuf.length !== expectedBuf.length) {
     return false;
   }
-  return crypto2.timingSafeEqual(providedBuf, expectedBuf);
+  return crypto3.timingSafeEqual(providedBuf, expectedBuf);
 }
 function redactEnvContent(content) {
   const keys = [];
@@ -38707,7 +38727,7 @@ function createDashboardServer(targetDir, options = {}) {
   const rootRealPath = fs6.realpathSync(resolvedRoot);
   const ucDir = path6.join(resolvedRoot, ".uc");
   const dashboardDist = options.dashboardDist ?? DEFAULT_DASHBOARD_DIST;
-  const token = options.token ?? crypto2.randomBytes(24).toString("hex");
+  const token = options.token ?? crypto3.randomBytes(24).toString("hex");
   const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
     const pathname = reqUrl.pathname;
@@ -38813,31 +38833,160 @@ function createDashboardServer(targetDir, options = {}) {
   return { server, token };
 }
 async function startDashboardServer(targetDir = ".", options = {}) {
-  const port = options.port ?? 0;
-  const { server, token } = createDashboardServer(targetDir, options);
-  await new Promise((resolve) => {
-    server.listen(port, "127.0.0.1", () => resolve());
+  const basePort = options.port ?? 0;
+  const maxAttempts = basePort === 0 ? 1 : 20;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const candidatePort = basePort === 0 ? 0 : basePort + attempt;
+    const { server, token } = createDashboardServer(targetDir, options);
+    try {
+      await new Promise((resolve, reject) => {
+        const onError = (err2) => {
+          server.removeListener("listening", onListening);
+          reject(err2);
+        };
+        const onListening = () => {
+          server.removeListener("error", onError);
+          resolve();
+        };
+        server.once("error", onError);
+        server.once("listening", onListening);
+        server.listen(candidatePort, "127.0.0.1");
+      });
+      const address = server.address();
+      const actualPort = typeof address === "object" && address ? address.port : candidatePort;
+      const url2 = `http://127.0.0.1:${actualPort}/?token=${token}`;
+      return { server, token, port: actualPort, url: url2 };
+    } catch (err2) {
+      try {
+        server.close();
+      } catch {
+      }
+      const code = err2 && typeof err2 === "object" && "code" in err2 ? err2.code : "";
+      if (code === "EADDRINUSE" && attempt + 1 < maxAttempts) {
+        continue;
+      }
+      if (code === "EADDRINUSE") {
+        throw new Error(
+          `Ports ${basePort}-${basePort + maxAttempts - 1} are all in use (EADDRINUSE).`
+        );
+      }
+      throw err2;
+    }
+  }
+  throw new Error(`Unable to bind dashboard server starting at port ${basePort}.`);
+}
+function isServerResponsive(meta3) {
+  if (!meta3?.url) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const req = http.get(
+      meta3.url.replace("/?", "/staleness.json?"),
+      { timeout: 2e3 },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode !== void 0 && res.statusCode >= 200 && res.statusCode < 300);
+      }
+    );
+    req.on("timeout", () => {
+      req.destroy();
+      resolve(false);
+    });
+    req.on("error", () => resolve(false));
   });
-  const address = server.address();
-  const actualPort = typeof address === "object" && address ? address.port : port;
-  const url2 = `http://127.0.0.1:${actualPort}/?token=${token}`;
-  return { server, token, port: actualPort, url: url2 };
 }
 var isMain = process.argv[1] !== void 0 && import.meta.url === pathToFileURL(path6.resolve(process.argv[1])).href;
 if (isMain) {
   const args2 = process.argv.slice(2);
   let targetDir = ".";
   let port = 4173;
+  let foreground = false;
+  let stop2 = false;
+  let daemonChild = false;
   for (let i2 = 0; i2 < args2.length; i2++) {
     const arg = args2[i2];
     if (arg === "--port" && i2 + 1 < args2.length) {
       port = Number(args2[++i2]) || 4173;
+    } else if (arg === "--foreground") {
+      foreground = true;
+    } else if (arg === "--stop") {
+      stop2 = true;
+    } else if (arg === "--daemon-child") {
+      daemonChild = true;
     } else if (!arg.startsWith("-")) {
       targetDir = arg;
     }
   }
-  startDashboardServer(targetDir, { port }).then(({ url: url2 }) => {
-    console.log(`Understand Codebase dashboard running at ${url2}`);
+  const resolvedTarget = path6.resolve(targetDir);
+  const ucDir = getUcDir(resolvedTarget);
+  const serverJsonPath = path6.join(ucDir, "server.json");
+  if (stop2) {
+    const meta3 = readJsonIfExists(serverJsonPath);
+    if (meta3?.pid) {
+      try {
+        process.kill(meta3.pid, "SIGTERM");
+      } catch {
+      }
+    }
+    fs6.rmSync(serverJsonPath, { force: true });
+    console.log("[understand-codebase] Dashboard server stopped.");
+    process.exit(0);
+  }
+  if (!foreground && !daemonChild) {
+    const existingMeta = readJsonIfExists(serverJsonPath);
+    if (existingMeta && await isServerResponsive(existingMeta)) {
+      console.log(`Understand Codebase dashboard running at ${existingMeta.url}`);
+      process.exit(0);
+    }
+    fs6.rmSync(serverJsonPath, { force: true });
+    const child = spawn(
+      process.execPath,
+      [
+        path6.resolve(process.argv[1]),
+        resolvedTarget,
+        "--port",
+        String(port),
+        "--daemon-child"
+      ],
+      {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true
+      }
+    );
+    let childExited = false;
+    child.once("exit", () => {
+      childExited = true;
+    });
+    child.unref();
+    const deadline = Date.now() + 12e3;
+    while (Date.now() < deadline) {
+      const meta3 = readJsonIfExists(serverJsonPath);
+      if (meta3 && await isServerResponsive(meta3)) {
+        console.log(`Understand Codebase dashboard running at ${meta3.url}`);
+        process.exit(0);
+      }
+      if (childExited) break;
+      await delay(50);
+    }
+    console.error(`Failed to start dashboard server on ports ${port}-${port + 19}.`);
+    process.exit(1);
+  }
+  startDashboardServer(resolvedTarget, { port }).then(({ server, token, port: actualPort, url: url2 }) => {
+    writeJsonAtomic(serverJsonPath, {
+      pid: process.pid,
+      port: actualPort,
+      token,
+      url: url2,
+      targetDir: resolvedTarget
+    });
+    const cleanupMeta = () => {
+      fs6.rmSync(serverJsonPath, { force: true });
+      server.close(() => process.exit(0));
+    };
+    process.once("SIGINT", cleanupMeta);
+    process.once("SIGTERM", cleanupMeta);
+    if (foreground) {
+      console.log(`Understand Codebase dashboard running at ${url2}`);
+    }
   }).catch((err2) => {
     console.error(err2 instanceof Error ? err2.message : String(err2));
     process.exit(1);
