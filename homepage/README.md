@@ -7,7 +7,7 @@ React 19, Vite 6, Tailwind CSS 4, Motion and React Flow. Replaces the Astro site
     pnpm --filter @understand-codebase/homepage build     # output in dist/
 
 Before publishing:
-- Set REPO in `src/content.ts` and check the install commands match your plugin and marketplace names.
+- REPO in `src/content.ts` is `himanshu-855/understand-codebase`. Keep the install commands in step with the real installer and with docs/HOSTS.md.
 - Remove any feature or language there that your build does not support.
 - The logo is `public/logo.svg` and `src/components/Logo.tsx`; change both together.
 

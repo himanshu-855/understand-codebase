@@ -5,7 +5,7 @@ import Demo from "./components/Demo";
 import Footer from "./components/Footer";
 import Logo from "./components/Logo";
 import { Pipeline, ProgressBar, Reveal, Settle } from "./components/Scroll";
-import { COMMANDS, COVERAGE, FAQ, INSTALL, REPO_URL, STEPS } from "./content";
+import { CLAUDE_CODE_INSTALL, COMMANDS, COVERAGE, FAQ, INSTALL_NEEDS, INSTALL_OS, INSTALL_STEPS, REPO_URL, STEPS } from "./content";
 
 function Commands() {
   const [i, setI] = useState(0);
@@ -35,21 +35,61 @@ function Commands() {
   );
 }
 
-function Install() {
-  const [copied, setCopied] = useState(false);
-  const [failed, setFailed] = useState(false);
+function CodeBox({ label, text }: { label: string; text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const copy = async () => {
-    try { await navigator.clipboard.writeText(INSTALL.join("\n")); setCopied(true); setFailed(false); setTimeout(() => setCopied(false), 2000); }
-    catch { setFailed(true); }
+    try { await navigator.clipboard.writeText(text); setState("copied"); setTimeout(() => setState("idle"), 2000); }
+    catch { setState("failed"); }
   };
   return (
-    <div className="mt-8 max-w-2xl rounded-2xl border border-line bg-ink">
-      <div className="flex items-center justify-between border-b border-line px-4 py-2 text-sm text-soft">
-        <span>Type these in your AI coding tool, one at a time</span>
-        <button className="btn !px-3 !py-1.5" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+    <div className="rounded-xl border border-line bg-ink">
+      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2 text-sm text-soft">
+        <span>{label}</span>
+        <button className="btn !px-3 !py-1.5" onClick={copy} aria-live="polite">{state === "copied" ? "Copied" : "Copy"}</button>
       </div>
-      <pre tabIndex={0} aria-label="Install commands" className="overflow-x-auto p-4 font-mono text-[13px] leading-7">{INSTALL.join("\n")}</pre>
-      {failed && <p className="px-4 pb-3 text-sm text-gold">Copying is blocked here. Select the text and copy it.</p>}
+      <pre tabIndex={0} aria-label={label} className="overflow-x-auto p-4 font-mono text-[13px] leading-7">{text}</pre>
+      {state === "failed" && <p className="px-4 pb-3 text-sm text-gold">Copying is blocked here. Select the text and copy it.</p>}
+    </div>
+  );
+}
+
+function Install() {
+  const [os, setOs] = useState(0);
+  const o = INSTALL_OS[os];
+  return (
+    <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)]">
+      <div className="min-w-0">
+        <div role="tablist" aria-label="Operating system" className="mb-4 inline-flex rounded-full border border-line p-1">
+          {INSTALL_OS.map((x, i) => (
+            <button key={x.id} role="tab" id={`os-${x.id}`} aria-selected={i === os} aria-controls="os-panel" onClick={() => setOs(i)}
+              className={`rounded-full px-4 py-1.5 text-sm ${i === os ? "bg-gold text-ink" : "text-soft"}`}>{x.label}</button>
+          ))}
+        </div>
+        <div id="os-panel" role="tabpanel" aria-labelledby={`os-${o.id}`} className="space-y-4">
+          <CodeBox label={`Install. ${o.note}`} text={o.install} />
+          <details className="rounded-xl border border-line px-4 py-3">
+            <summary className="cursor-pointer text-sm font-semibold">Update, remove or check the install</summary>
+            <div className="mt-3 space-y-3">
+              <CodeBox label="Update" text={o.update} />
+              <CodeBox label="Remove" text={o.remove} />
+            </div>
+          </details>
+        </div>
+        <p className="mt-4 text-sm text-soft">Needs {INSTALL_NEEDS.join(" and ")}. No account, no API key and no build step.</p>
+        <h3 className="mt-8 text-lg font-semibold">Using Claude Code?</h3>
+        <p className="mt-1 text-soft">Install it from the plugin marketplace instead, so the commands do not appear twice.</p>
+        <div className="mt-3"><CodeBox label="In Claude Code" text={CLAUDE_CODE_INSTALL.join("\n")} /></div>
+      </div>
+      <div className="min-w-0">
+        <ol className="space-y-5">
+          {INSTALL_STEPS.map((s, i) => (
+            <li key={s.title} className="flex gap-4">
+              <span aria-hidden className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line text-sm text-soft">{i + 1}</span>
+              <div><h3 className="font-semibold">{s.title}</h3><p className="mt-1 leading-relaxed text-soft">{s.text}</p></div>
+            </li>
+          ))}
+        </ol>
+      </div>
     </div>
   );
 }
@@ -148,7 +188,7 @@ export default function App() {
           <div className="wrap section">
             <Reveal>
               <h2 className="h2">Install</h2>
-              <p className="lead">The dashboard runs on your machine. There is no account and no API key.</p>
+              <p className="lead">Install once and every supported tool on your computer gets it.</p>
             </Reveal>
             <Install />
           </div>

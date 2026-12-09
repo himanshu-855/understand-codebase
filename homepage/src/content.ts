@@ -1,13 +1,29 @@
-// Main repository details for links and install commands.
+// Edit this file to change what the site says. Keep REPO in step with the real repository.
 export const REPO = "himanshu-855/understand-codebase";
 export const REPO_URL = `https://github.com/${REPO}`;
 
-export const INSTALL = [
-  `irm https://raw.githubusercontent.com/${REPO}/main/install.ps1 | iex`,
-  "# Restart your AI tool, then run:",
-  "/codebase",
-  "/codebase-dashboard",
+const RAW = `https://raw.githubusercontent.com/${REPO}/main`;
+
+export const INSTALL_OS = [
+  { id: "windows", label: "Windows", note: "Run in PowerShell.",
+    install: `irm ${RAW}/install.ps1 | iex`,
+    update: `& ([scriptblock]::Create((irm ${RAW}/install.ps1))) -Action update`,
+    remove: `& ([scriptblock]::Create((irm ${RAW}/install.ps1))) -Action uninstall` },
+  { id: "unix", label: "macOS and Linux", note: "Run in a terminal.",
+    install: `curl -fsSL ${RAW}/install.sh | bash`,
+    update: `curl -fsSL ${RAW}/install.sh | bash -s -- --action update`,
+    remove: `curl -fsSL ${RAW}/install.sh | bash -s -- --action uninstall` },
 ];
+
+export const INSTALL_STEPS = [
+  { title: "Run one command", text: "It finds the AI coding tools on your computer and adds Understand Codebase to each of them. Nothing is built or compiled." },
+  { title: "Restart your tool", text: "Close it and open it again so the new commands appear." },
+  { title: "Run /codebase in a project", text: "Then run /codebase-dashboard to open the map. Codex uses $codebase instead of /codebase." },
+];
+
+export const INSTALL_NEEDS = ["Node.js 22 or newer", "Git"];
+
+export const CLAUDE_CODE_INSTALL = [`/plugin marketplace add ${REPO}`, "/plugin install understand-codebase@understand-codebase"];
 
 export const COMMANDS = [
   { cmd: "/codebase", title: "Build the map", text: "Scans the project, parses the code and writes summaries. Later runs only re-read what changed.",
@@ -46,6 +62,9 @@ export const COVERAGE = [
 export const FAQ = [
   ["Do I need an API key?", "No. The plugin uses the model your AI coding tool already uses, and that tool's usage limits apply."],
   ["Does my code leave my machine?", "Parsing and the dashboard run locally. Code goes only to the model your tool is set up to use. With a local model, it stays on your machine."],
+  ["Do I install it once for each tool?", "No. One command installs a single copy on your computer and connects it to every supported tool it finds. Claude Code is the exception: it installs from its own plugin marketplace."],
+  ["Which tools does it work with?", "Antigravity, Claude Code, Codex, Gemini CLI, GitHub Copilot, Cursor, OpenCode, Kiro, Cline and more. Each one is listed as tested only after it has been run in that tool."],
+  ["How do I update or remove it?", "Run the same command with the update or uninstall option shown in the install section. Removing it leaves your other settings as they were."],
   ["Can my team see the graph without running it?", "Yes. Commit the .uc folder and open it with the read-only viewer, which needs no model."],
   ["What happens on a large project?", "The first run reads everything and can use a lot of model quota. Point it at one folder first. Later runs only re-read changed files."],
   ["Is the search semantic?", "Smart search matches word fragments and related terms locally. It does not use an embedding model."],
