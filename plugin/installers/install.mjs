@@ -64,29 +64,43 @@ function rewriteSkillPaths(content, installedBundleDir, invocationPrefix = "/") 
   if (invocationPrefix === "$") {
     out = out.replace(/(^|[\s`(])\/codebase(-[a-z-]+)?\b/gm, "$1$$codebase$2");
   }
+  // Inject Codex invocation hint near the top of every installed SKILL.md
+  if (!out.includes("In Codex, type $codebase")) {
+    const fmMatch = /^---\r?\n[\s\S]*?\r?\n---\r?\n/.exec(out);
+    const hint = "\n> In Codex, type $codebase.\n";
+    if (fmMatch) {
+      out = fmMatch[0] + hint + out.slice(fmMatch[0].length);
+    } else {
+      out = hint.trimStart() + out;
+    }
+  }
   return out;
 }
 
-function safeUpdateJsonFile(filePath, mutator) {
+function safeUpdateJsonFile(filePath, mutator, options = {}) {
+  const isCreatedByUs = Boolean(options.isCreatedByUs);
   let existing = {};
-  if (fs.existsSync(filePath)) {
+  const existedBefore = fs.existsSync(filePath);
+  if (existedBefore) {
     const rawCfg = fs.readFileSync(filePath, "utf8");
     try {
       const parsed = JSON.parse(rawCfg);
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         existing = parsed;
       } else {
-        return { parseFailed: true };
+        return { parseFailed: true, createdNow: false };
       }
     } catch {
-      return { parseFailed: true };
+      return { parseFailed: true, createdNow: false };
     }
-    fs.copyFileSync(filePath, `${filePath}.bak`);
+    if (!isCreatedByUs && !options.skipBackup && !fs.existsSync(`${filePath}.bak`)) {
+      fs.copyFileSync(filePath, `${filePath}.bak`);
+    }
   }
   const updated = mutator(existing);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, `${JSON.stringify(updated, null, 2)}\n`, "utf8");
-  return { parseFailed: false };
+  return { parseFailed: false, createdNow: !existedBefore };
 }
 
 function isBasicValidToml(raw) {
@@ -122,23 +136,27 @@ function stripTomlSection(raw, sectionHeader) {
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
 }
 
-function safeUpdateTomlMcp(filePath, mcpServerEntry, action) {
+function safeUpdateTomlMcp(filePath, mcpServerEntry, action, options = {}) {
+  const isCreatedByUs = Boolean(options.isCreatedByUs);
   let existing = "";
-  if (fs.existsSync(filePath)) {
+  const existedBefore = fs.existsSync(filePath);
+  if (existedBefore) {
     existing = fs.readFileSync(filePath, "utf8");
     if (!isBasicValidToml(existing)) {
-      return { parseFailed: true };
+      return { parseFailed: true, createdNow: false };
     }
-    fs.copyFileSync(filePath, `${filePath}.bak`);
+    if (!isCreatedByUs && action !== "uninstall" && !fs.existsSync(`${filePath}.bak`)) {
+      fs.copyFileSync(filePath, `${filePath}.bak`);
+    }
   }
 
   const section = "mcp_servers.understand-codebase";
   const cleaned = stripTomlSection(existing, section);
   if (action === "uninstall") {
-    if (fs.existsSync(filePath)) {
+    if (existedBefore) {
       fs.writeFileSync(filePath, cleaned ? `${cleaned}\n` : "", "utf8");
     }
-    return { parseFailed: false };
+    return { parseFailed: false, createdNow: false };
   }
 
   const normalizedEntry = mcpServerEntry.replace(/\\/g, "/");
@@ -146,7 +164,7 @@ function safeUpdateTomlMcp(filePath, mcpServerEntry, action) {
   const next = cleaned ? `${cleaned}\n\n${block}` : block;
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, next, "utf8");
-  return { parseFailed: false };
+  return { parseFailed: false, createdNow: !existedBefore };
 }
 
 function buildAntigravityHooksEntry(bundleDest) {
@@ -182,71 +200,110 @@ function filterClaudeHookGroups(groups, marker) {
   );
 }
 
-function registerHooksForHost(hostId, host, baseDir, bundleDest, action) {
+function registerHooksForHost(hostId, host, baseDir, bundleDest, action, createdSet) {
   if (hostId === "antigravity") {
-    const hooksPath = path.join(baseDir, ".gemini", "config", "hooks.json");
+    const rel = ".gemini/config/hooks.json";
+    const hooksPath = path.join(baseDir, rel);
     if (action === "uninstall") {
-      if (fs.existsSync(hooksPath)) {
-        safeUpdateJsonFile(hooksPath, (existing) => {
-          delete existing["understand-codebase"];
-          return existing;
-        });
+      if (createdSet.has(rel)) {
+        removePathSafe(hooksPath);
+        removePathSafe(`${hooksPath}.bak`);
+      } else if (fs.existsSync(hooksPath)) {
+        safeUpdateJsonFile(
+          hooksPath,
+          (existing) => {
+            delete existing["understand-codebase"];
+            return existing;
+          },
+          { skipBackup: true }
+        );
       }
-      return { hooksSupported: true, hooksConfigPath: hooksPath };
+      return { hooksSupported: true, hooksConfigPath: hooksPath, createdHookRel: null };
     }
     const entry = buildAntigravityHooksEntry(bundleDest);
-    const res = safeUpdateJsonFile(hooksPath, (existing) => {
-      existing["understand-codebase"] = entry;
-      return existing;
-    });
+    const res = safeUpdateJsonFile(
+      hooksPath,
+      (existing) => {
+        existing["understand-codebase"] = entry;
+        return existing;
+      },
+      { isCreatedByUs: createdSet.has(rel) }
+    );
     if (res.parseFailed) {
       console.error(
         `[understand-codebase] Left existing ${hooksPath} untouched because it could not be parsed as strict JSON. Add "understand-codebase" manually:\n${JSON.stringify({ "understand-codebase": entry }, null, 2)}`
       );
     }
-    return { hooksSupported: true, hooksConfigPath: hooksPath };
+    return {
+      hooksSupported: true,
+      hooksConfigPath: hooksPath,
+      createdHookRel: res.createdNow ? rel : null,
+    };
   }
 
   if (hostId === "claude-code") {
-    const settingsPath = path.join(baseDir, ".claude", "settings.json");
+    const rel = ".claude/settings.json";
+    const settingsPath = path.join(baseDir, rel);
     const sessionStart = path.join(bundleDest, "hooks", "session-start.mjs").replace(/\\/g, "/");
     const postCommit = path.join(bundleDest, "hooks", "post-commit.mjs").replace(/\\/g, "/");
     const marker = "hooks/";
     if (action === "uninstall") {
-      if (fs.existsSync(settingsPath)) {
-        safeUpdateJsonFile(settingsPath, (existing) => {
-          if (existing.hooks && typeof existing.hooks === "object") {
-            existing.hooks.SessionStart = filterClaudeHookGroups(existing.hooks.SessionStart, marker);
-            existing.hooks.PostToolUse = filterClaudeHookGroups(existing.hooks.PostToolUse, marker);
-          }
-          return existing;
-        });
+      if (createdSet.has(rel)) {
+        removePathSafe(settingsPath);
+        removePathSafe(`${settingsPath}.bak`);
+      } else if (fs.existsSync(settingsPath)) {
+        safeUpdateJsonFile(
+          settingsPath,
+          (existing) => {
+            if (existing.hooks && typeof existing.hooks === "object") {
+              const ss = filterClaudeHookGroups(existing.hooks.SessionStart, marker);
+              const pt = filterClaudeHookGroups(existing.hooks.PostToolUse, marker);
+              if (ss.length > 0) existing.hooks.SessionStart = ss;
+              else delete existing.hooks.SessionStart;
+              if (pt.length > 0) existing.hooks.PostToolUse = pt;
+              else delete existing.hooks.PostToolUse;
+              if (Object.keys(existing.hooks).length === 0) {
+                delete existing.hooks;
+              }
+            }
+            return existing;
+          },
+          { skipBackup: true }
+        );
       }
-      return { hooksSupported: true, hooksConfigPath: settingsPath };
+      return { hooksSupported: true, hooksConfigPath: settingsPath, createdHookRel: null };
     }
-    const res = safeUpdateJsonFile(settingsPath, (existing) => {
-      const hooks = existing.hooks && typeof existing.hooks === "object" ? existing.hooks : {};
-      const ss = filterClaudeHookGroups(hooks.SessionStart, marker);
-      const pt = filterClaudeHookGroups(hooks.PostToolUse, marker);
-      ss.push({ hooks: [{ type: "command", command: `node "${sessionStart}"` }] });
-      pt.push({ matcher: "Bash", hooks: [{ type: "command", command: `node "${postCommit}"` }] });
-      hooks.SessionStart = ss;
-      hooks.PostToolUse = pt;
-      existing.hooks = hooks;
-      return existing;
-    });
+    const res = safeUpdateJsonFile(
+      settingsPath,
+      (existing) => {
+        const hooks = existing.hooks && typeof existing.hooks === "object" ? existing.hooks : {};
+        const ss = filterClaudeHookGroups(hooks.SessionStart, marker);
+        const pt = filterClaudeHookGroups(hooks.PostToolUse, marker);
+        ss.push({ hooks: [{ type: "command", command: `node "${sessionStart}"` }] });
+        pt.push({ matcher: "Bash", hooks: [{ type: "command", command: `node "${postCommit}"` }] });
+        hooks.SessionStart = ss;
+        hooks.PostToolUse = pt;
+        existing.hooks = hooks;
+        return existing;
+      },
+      { isCreatedByUs: createdSet.has(rel) }
+    );
     if (res.parseFailed) {
       console.error(
         `[understand-codebase] Left existing ${settingsPath} untouched because it could not be parsed as strict JSON.`
       );
     }
-    return { hooksSupported: true, hooksConfigPath: settingsPath };
+    return {
+      hooksSupported: true,
+      hooksConfigPath: settingsPath,
+      createdHookRel: res.createdNow ? rel : null,
+    };
   }
 
   console.error(
     `[understand-codebase] Note: ${host.name} does not have registered auto-update hook support; run ${host.invocationPrefix ?? "/"}codebase manually to update.`
   );
-  return { hooksSupported: false, hooksConfigPath: null };
+  return { hooksSupported: false, hooksConfigPath: null, createdHookRel: null };
 }
 
 function readInstalledState(statePath) {
@@ -301,11 +358,13 @@ export function installForHost(hostId, options = {}) {
   const renderGroup = `${skillsRel.replace(/[^a-zA-Z0-9_-]+/g, "_")}__${host.invocationPrefix === "$" ? "dollar" : "slash"}`;
   const renderedGroupDir = path.join(ucHome, ".rendered", renderGroup);
 
+  const prevState = readInstalledState(statePath);
+  const prevCreated = new Set(prevState.hosts[hostId]?.createdFiles ?? []);
+
   if (action === "uninstall") {
     const removed = [];
-    const state = readInstalledState(statePath);
-    delete state.hosts[hostId];
-    const remainingHosts = Object.values(state.hosts);
+    delete prevState.hosts[hostId];
+    const remainingHosts = Object.values(prevState.hosts);
     const skillsDirStillUsed = remainingHosts.some((h) => h.skillsDir === skillsRel);
 
     if (!skillsDirStillUsed) {
@@ -319,26 +378,32 @@ export function installForHost(hostId, options = {}) {
     }
 
     if (mcpPath && !dryRun) {
-      if (host.mcpFormat === "toml") {
-        safeUpdateTomlMcp(mcpPath, mcpServerEntry, "uninstall");
+      const mcpStillUsed = remainingHosts.some((h) => h.mcpConfigFile === mcpRel);
+      if (prevCreated.has(mcpRel) && !mcpStillUsed) {
+        removePathSafe(mcpPath);
+        removePathSafe(`${mcpPath}.bak`);
+        removed.push(mcpPath);
+      } else if (host.mcpFormat === "toml") {
+        safeUpdateTomlMcp(mcpPath, mcpServerEntry, "uninstall", { isCreatedByUs: false });
       } else if (host.mcpFormat === "json" || host.mcpFormat === "opencode") {
         if (fs.existsSync(mcpPath)) {
-          try {
-            const existing = JSON.parse(fs.readFileSync(mcpPath, "utf8"));
-            if (existing[host.mcpKey] && existing[host.mcpKey]["understand-codebase"]) {
-              delete existing[host.mcpKey]["understand-codebase"];
-              fs.writeFileSync(mcpPath, `${JSON.stringify(existing, null, 2)}\n`, "utf8");
-            }
-          } catch {
-            // Ignore malformed external config
-          }
+          safeUpdateJsonFile(
+            mcpPath,
+            (existing) => {
+              if (existing[host.mcpKey] && existing[host.mcpKey]["understand-codebase"]) {
+                delete existing[host.mcpKey]["understand-codebase"];
+              }
+              return existing;
+            },
+            { skipBackup: true }
+          );
         }
       }
     }
 
     const hookInfo = dryRun
       ? { hooksSupported: Boolean(host.hooksSupported), hooksConfigPath: null }
-      : registerHooksForHost(hostId, host, baseDir, bundleDest, "uninstall");
+      : registerHooksForHost(hostId, host, baseDir, bundleDest, "uninstall", prevCreated);
 
     if (!dryRun) {
       if (remainingHosts.length === 0) {
@@ -347,7 +412,7 @@ export function installForHost(hostId, options = {}) {
           fs.rmSync(ucHome, { recursive: true, force: true });
         }
       } else {
-        writeInstalledState(statePath, state);
+        writeInstalledState(statePath, prevState);
       }
     }
 
@@ -358,7 +423,8 @@ export function installForHost(hostId, options = {}) {
       dryRun,
       removed,
       invocationPrefix: host.invocationPrefix ?? "/",
-      ...hookInfo,
+      hooksSupported: hookInfo.hooksSupported,
+      hooksConfigPath: hookInfo.hooksConfigPath,
     };
   }
 
@@ -404,7 +470,10 @@ export function installForHost(hostId, options = {}) {
     actions.push({ type: "write-mcp-config", path: mcpPath, key: host.mcpKey });
     if (!dryRun) {
       if (host.mcpFormat === "toml") {
-        const res = safeUpdateTomlMcp(mcpPath, mcpServerEntry, action);
+        const res = safeUpdateTomlMcp(mcpPath, mcpServerEntry, action, {
+          isCreatedByUs: prevCreated.has(mcpRel),
+        });
+        if (res.createdNow) prevCreated.add(mcpRel);
         if (res.parseFailed) {
           const normalized = mcpServerEntry.replace(/\\/g, "/");
           mcpManualEntry = {
@@ -421,15 +490,20 @@ export function installForHost(hostId, options = {}) {
           host.mcpFormat === "opencode"
             ? { type: "local", command: ["node", mcpServerEntry], enabled: true }
             : { command: "node", args: [mcpServerEntry] };
-        const res = safeUpdateJsonFile(mcpPath, (existing) => {
-          const bucket =
-            existing[host.mcpKey] && typeof existing[host.mcpKey] === "object"
-              ? existing[host.mcpKey]
-              : {};
-          bucket["understand-codebase"] = serverEntry;
-          existing[host.mcpKey] = bucket;
-          return existing;
-        });
+        const res = safeUpdateJsonFile(
+          mcpPath,
+          (existing) => {
+            const bucket =
+              existing[host.mcpKey] && typeof existing[host.mcpKey] === "object"
+                ? existing[host.mcpKey]
+                : {};
+            bucket["understand-codebase"] = serverEntry;
+            existing[host.mcpKey] = bucket;
+            return existing;
+          },
+          { isCreatedByUs: prevCreated.has(mcpRel) }
+        );
+        if (res.createdNow) prevCreated.add(mcpRel);
         if (res.parseFailed) {
           mcpManualEntry = {
             path: mcpPath,
@@ -445,18 +519,19 @@ export function installForHost(hostId, options = {}) {
   }
 
   const hookInfo = dryRun
-    ? { hooksSupported: Boolean(host.hooksSupported), hooksConfigPath: null }
-    : registerHooksForHost(hostId, host, baseDir, bundleDest, action);
+    ? { hooksSupported: Boolean(host.hooksSupported), hooksConfigPath: null, createdHookRel: null }
+    : registerHooksForHost(hostId, host, baseDir, bundleDest, action, prevCreated);
+  if (hookInfo.createdHookRel) prevCreated.add(hookInfo.createdHookRel);
 
   if (!dryRun) {
-    const state = readInstalledState(statePath);
-    state.hosts[hostId] = {
+    prevState.hosts[hostId] = {
       skillsDir: skillsRel,
       renderedGroup: renderGroup,
       mcpConfigFile: mcpRel,
       hooksConfigPath: hookInfo.hooksConfigPath ? path.relative(baseDir, hookInfo.hooksConfigPath) : null,
+      createdFiles: Array.from(prevCreated),
     };
-    writeInstalledState(statePath, state);
+    writeInstalledState(statePath, prevState);
   }
 
   return {
@@ -471,7 +546,8 @@ export function installForHost(hostId, options = {}) {
     mcpManualEntry,
     invocationPrefix: host.invocationPrefix ?? "/",
     marketplaceFallback: Boolean(host.marketplaceFallback),
-    ...hookInfo,
+    hooksSupported: hookInfo.hooksSupported,
+    hooksConfigPath: hookInfo.hooksConfigPath,
     actions,
   };
 }
@@ -641,8 +717,16 @@ if (isMain) {
   if (target === "all") {
     targets = listSupportedHosts();
   } else if (target === "all-detected") {
-    targets = detectInstalledHosts(homeDir);
-    if (targets.length === 0) targets = ["antigravity"];
+    const detected = detectInstalledHosts(homeDir);
+    if (detected.includes("claude-code")) {
+      console.log(
+        "[understand-codebase] Detected Claude Code: install via marketplace instead of ~/.claude/skills fallback:\n  /plugin marketplace add himanshu-855/understand-codebase\n  /plugin install understand-codebase@understand-codebase"
+      );
+    }
+    targets = detected.filter((id) => id !== "claude-code");
+    if (targets.length === 0 && !detected.includes("claude-code")) {
+      targets = ["antigravity"];
+    }
   } else {
     targets = target.split(",").map((s) => s.trim()).filter(Boolean);
   }

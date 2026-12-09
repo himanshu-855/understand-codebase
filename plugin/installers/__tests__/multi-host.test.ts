@@ -185,4 +185,77 @@ describe("MULTI_HOST_SPEC requirements", () => {
     };
     expect(data.plugins[0].source).toBe("./plugin/bundle");
   });
+
+  it("Retest 1: auto-detect skips claude-code fallback and prints marketplace command, while --target claude-code still installs it", () => {
+    const homeDir = makeTempDir("uc-rt1-");
+    fs.mkdirSync(path.join(homeDir, ".claude"), { recursive: true });
+    fs.mkdirSync(path.join(homeDir, ".gemini", "antigravity"), { recursive: true });
+
+    const autoRes = spawnSync(
+      process.execPath,
+      [INSTALL_MJS, "--action", "install", "--target", "all-detected", "--home", homeDir],
+      { encoding: "utf8" }
+    );
+    expect(autoRes.status).toBe(0);
+    expect(autoRes.stdout + autoRes.stderr).toContain("/plugin marketplace add himanshu-855/understand-codebase");
+    expect(fs.existsSync(path.join(homeDir, ".claude", "skills", "codebase"))).toBe(false);
+    expect(fs.existsSync(path.join(homeDir, ".gemini", "antigravity", "skills", "codebase"))).toBe(true);
+
+    // Explicit --target claude-code still installs fallback
+    const explicitRes = spawnSync(
+      process.execPath,
+      [INSTALL_MJS, "--action", "install", "--target", "claude-code", "--home", homeDir],
+      { encoding: "utf8" }
+    );
+    expect(explicitRes.status).toBe(0);
+    expect(fs.existsSync(path.join(homeDir, ".claude", "skills", "codebase", "SKILL.md"))).toBe(true);
+  });
+
+  it("Retest 2: every installed SKILL.md contains 'In Codex, type $codebase' near the top", () => {
+    const homeDir = makeTempDir("uc-rt2-");
+    const res = installForHost("antigravity", { homeDir });
+    for (const skill of res.skillsInstalled) {
+      const md = fs.readFileSync(
+        path.join(homeDir, ".gemini", "antigravity", "skills", skill, "SKILL.md"),
+        "utf8"
+      );
+      const top = md.split(/\r?\n/).slice(0, 15).join("\n");
+      expect(top, `${skill} missing Codex hint near top`).toContain("In Codex, type $codebase");
+    }
+  });
+
+  it("Retest 3: uninstall removes created config & .bak files and empty hook arrays, keeping .bak only for pre-existing files", () => {
+    // Case A: empty home (installer creates config & hooks files) -> update -> uninstall leaves NO created config/hooks/.bak files
+    const freshHome = makeTempDir("uc-rt3-fresh-");
+    installForHost("antigravity", { homeDir: freshHome });
+    installForHost("antigravity", { homeDir: freshHome, action: "update" });
+    installForHost("antigravity", { homeDir: freshHome, action: "uninstall" });
+
+    expect(fs.existsSync(path.join(freshHome, ".gemini", "antigravity", "mcp_config.json"))).toBe(false);
+    expect(fs.existsSync(path.join(freshHome, ".gemini", "antigravity", "mcp_config.json.bak"))).toBe(false);
+    expect(fs.existsSync(path.join(freshHome, ".gemini", "config", "hooks.json"))).toBe(false);
+    expect(fs.existsSync(path.join(freshHome, ".gemini", "config", "hooks.json.bak"))).toBe(false);
+
+    // Case B: pre-existing Claude Code settings.json -> install -> update -> uninstall removes empty hook arrays and keeps .bak
+    const ccHome = makeTempDir("uc-rt3-cc-");
+    const ccSettings = path.join(ccHome, ".claude", "settings.json");
+    fs.mkdirSync(path.dirname(ccSettings), { recursive: true });
+    fs.writeFileSync(ccSettings, JSON.stringify({ theme: "dark" }, null, 2));
+
+    installForHost("claude-code", { homeDir: ccHome });
+    installForHost("claude-code", { homeDir: ccHome, action: "update" });
+    installForHost("claude-code", { homeDir: ccHome, action: "uninstall" });
+
+    expect(fs.existsSync(`${ccSettings}.bak`)).toBe(true);
+    const afterSettings = JSON.parse(fs.readFileSync(ccSettings, "utf8")) as Record<string, unknown>;
+    expect(afterSettings.theme).toBe("dark");
+    expect(afterSettings.hooks).toBeUndefined();
+    // claude.json did not exist before -> must be removed on uninstall
+    expect(fs.existsSync(path.join(ccHome, ".claude.json"))).toBe(false);
+  });
+
+  it("Retest 4: README documents that ~/.understand-codebase/ is a shallow clone containing repo docs and source", () => {
+    const readme = fs.readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
+    expect(readme).toContain("shallow clone");
+  });
 });

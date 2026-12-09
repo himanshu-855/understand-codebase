@@ -94,7 +94,15 @@ if (-not (Test-Path $installerMjs)) {
 
 if (-not $Target) {
   $fileUrl = ([System.Uri]$installerMjs).AbsoluteUri
-  $detected = (& node -e "import('${fileUrl}').then(m=>console.log(m.detectInstalledHosts(process.argv[1]).join(',')))" $HomeDir 2>$null)
+  $detectedRaw = (& node -e "import('${fileUrl}').then(m=>console.log(m.detectInstalledHosts(process.argv[1]).join(',')))" $HomeDir 2>$null)
+  $detectedArr = if ($detectedRaw) { $detectedRaw -split ',' | Where-Object { $_ } } else { @() }
+  if ($detectedArr -contains "claude-code") {
+    Write-Host "[understand-codebase] Detected Claude Code: install via marketplace instead of ~/.claude/skills fallback:"
+    Write-Host "  /plugin marketplace add himanshu-855/understand-codebase"
+    Write-Host "  /plugin install understand-codebase@understand-codebase"
+  }
+  $filteredArr = $detectedArr | Where-Object { $_ -ne "claude-code" }
+  $detected = $filteredArr -join ','
   if ($detected) {
     if ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
       $ans = Read-Host "[understand-codebase] Found $detected. Install for detected hosts? [Y/n]"
@@ -102,6 +110,8 @@ if (-not $Target) {
     } else {
       $Target = $detected
     }
+  } elseif ($detectedArr -contains "claude-code") {
+    return
   } else {
     $Target = "antigravity"
   }

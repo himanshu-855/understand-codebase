@@ -101,7 +101,13 @@ INSTALLER_MJS="${REPO_ROOT}/plugin/installers/install.mjs"
 [[ -f "$INSTALLER_MJS" ]] || fail_clean "Installer script not found at $INSTALLER_MJS."
 
 if [[ -z "$TARGET" ]]; then
-  DETECTED="$(node -e "import('${INSTALLER_MJS}').then(m=>console.log(m.detectInstalledHosts('${HOME_DIR}').join(',')))" 2>/dev/null || true)"
+  DETECTED_RAW="$(node -e "import('${INSTALLER_MJS}').then(m=>console.log(m.detectInstalledHosts('${HOME_DIR}').join(',')))" 2>/dev/null || true)"
+  if [[ ",${DETECTED_RAW}," == *",claude-code,"* ]]; then
+    echo "[understand-codebase] Detected Claude Code: install via marketplace instead of ~/.claude/skills fallback:"
+    echo "  /plugin marketplace add himanshu-855/understand-codebase"
+    echo "  /plugin install understand-codebase@understand-codebase"
+  fi
+  DETECTED="$(printf '%s' "$DETECTED_RAW" | tr ',' '\n' | grep -v '^claude-code$' | paste -sd',' - || true)"
   if [[ -n "$DETECTED" ]]; then
     if [[ -t 0 ]]; then
       read -r -p "[understand-codebase] Found ${DETECTED}. Install for detected hosts? [Y/n] " REPLY
@@ -113,6 +119,8 @@ if [[ -z "$TARGET" ]]; then
     else
       TARGET="$DETECTED"
     fi
+  elif [[ ",${DETECTED_RAW}," == *",claude-code,"* ]]; then
+    exit 0
   else
     TARGET="antigravity"
   fi

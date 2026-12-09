@@ -153,13 +153,9 @@ describe("FIX_REQUEST Major items 4-9", () => {
     >;
     expect(cursorRes.hooksSupported).toBe(false);
 
-    // Uninstall removes Antigravity hooks.json entry
+    // Uninstall removes Antigravity hooks.json when created by installer
     installForHost("antigravity", { homeDir, action: "uninstall" });
-    const afterUninstall = JSON.parse(fs.readFileSync(hooksJsonPath, "utf8")) as Record<
-      string,
-      unknown
-    >;
-    expect(afterUninstall["understand-codebase"]).toBeUndefined();
+    expect(fs.existsSync(hooksJsonPath)).toBe(false);
   }, 15000);
 
   it("Item 6: rewrites agent paths in installed codebase/SKILL.md to quoted bundle/agents/*.md and names each agent file", () => {
