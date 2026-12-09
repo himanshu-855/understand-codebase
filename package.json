@@ -4,6 +4,16 @@
   "private": true,
   "type": "module",
   "description": "Interactive knowledge graph plugin for AI coding tools",
+  "license": "MIT",
+  "author": "Himanshu Chaudhari <himanshuchaudhari855@gmail.com>",
+  "homepage": "https://github.com/himanshu-855/understand-codebase#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/himanshu-855/understand-codebase.git"
+  },
+  "bugs": {
+    "url": "https://github.com/himanshu-855/understand-codebase/issues"
+  },
   "scripts": {
     "build": "pnpm -r --if-present build && node scripts/build-bundle.mjs",
     "build:bundle": "node scripts/build-bundle.mjs",
