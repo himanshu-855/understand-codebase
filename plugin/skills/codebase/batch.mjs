@@ -18,10 +18,14 @@ export function runBatchCli(targetPath = ".") {
     throw new Error(`Missing knowledge-graph.json at ${graphPath}. Run scan.mjs first.`);
   }
 
-  const plan = createBatches(graph, { rootDir: resolved });
   const interDir = path.join(ucDir, "intermediate");
-  const batches = reconcileBatchArtifacts(resolved, interDir, plan.batches);
   const outPath = path.join(interDir, "batches.json");
+  const prevBatches = readJsonIfExists(outPath);
+  const plan = createBatches(graph, {
+    rootDir: resolved,
+    existingBatches: prevBatches?.batches,
+  });
+  const batches = reconcileBatchArtifacts(resolved, interDir, plan.batches);
   const finalPlan = { ...plan, batches };
   writeJsonAtomic(outPath, finalPlan);
   return { plan: finalPlan, outPath };

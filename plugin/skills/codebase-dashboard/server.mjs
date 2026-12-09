@@ -306,7 +306,7 @@ function isServerResponsive(meta) {
   return new Promise((resolve) => {
     const req = http.get(
       meta.url.replace("/?", "/staleness.json?"),
-      { timeout: 2000 },
+      { timeout: 4000 },
       (res) => {
         res.resume();
         resolve(res.statusCode !== undefined && res.statusCode >= 200 && res.statusCode < 300);

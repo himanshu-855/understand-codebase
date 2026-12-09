@@ -38880,7 +38880,7 @@ function isServerResponsive(meta3) {
   return new Promise((resolve) => {
     const req = http.get(
       meta3.url.replace("/?", "/staleness.json?"),
-      { timeout: 2e3 },
+      { timeout: 4e3 },
       (res) => {
         res.resume();
         resolve(res.statusCode !== void 0 && res.statusCode >= 200 && res.statusCode < 300);

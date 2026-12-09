@@ -19,6 +19,7 @@ import {
 function clearOldIntermediate(interDir) {
   if (!fs.existsSync(interDir)) return;
   const staleExact = new Set([
+    "batches.json",
     "batch-state.json",
     "layers.json",
     "tour.json",
@@ -117,7 +118,13 @@ export async function runPreflight(targetPath = ".", options = {}) {
   writeJsonAtomic(path.join(interDir, "incremental-plan.json"), plan);
 
   // Build batches ONLY for affected files when partial/architecture
-  const fullBatchPlan = createBatches(graph, { rootDir: resolved });
+  const prevBatches = fullFlag
+    ? null
+    : readJsonIfExists(path.join(interDir, "batches.json"));
+  const fullBatchPlan = createBatches(graph, {
+    rootDir: resolved,
+    existingBatches: prevBatches?.batches,
+  });
   const affectedSet = new Set(plan.affectedFiles);
   const nodesById = new Map(graph.nodes.map((n) => [n.id, n]));
   const rawFilteredBatches =
