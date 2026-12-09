@@ -16,13 +16,43 @@ export function listSupportedHosts() {
   return Object.keys(loadHostManifests());
 }
 
-export function detectInstalledHosts(homeDir = os.homedir()) {
+function commandExistsOnPath(cmd, pathEnv = process.env.PATH ?? "") {
+  if (!cmd || !pathEnv) return false;
+  const dirs = pathEnv.split(path.delimiter).filter(Boolean);
+  const exts =
+    process.platform === "win32"
+      ? (process.env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";").filter(Boolean)
+      : [""];
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const candidate = path.join(dir, `${cmd}${ext}`);
+      try {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          return true;
+        }
+      } catch {
+        // ignore inaccessible PATH entry
+      }
+    }
+  }
+  return false;
+}
+
+export function detectInstalledHosts(homeDir = os.homedir(), options = {}) {
   const resolvedHome = path.resolve(homeDir);
+  const checkPath =
+    options.checkPath !== undefined
+      ? Boolean(options.checkPath)
+      : process.env.UC_DISABLE_PATH_DETECT !== "1";
+  const pathEnv = options.pathEnv ?? process.env.PATH ?? "";
   const hosts = loadHostManifests();
   const detected = [];
   for (const [hostId, host] of Object.entries(hosts)) {
     const dirs = Array.isArray(host.detectDirs) ? host.detectDirs : [];
-    if (dirs.some((rel) => fs.existsSync(path.join(resolvedHome, rel)))) {
+    const dirFound = dirs.some((rel) => fs.existsSync(path.join(resolvedHome, rel)));
+    const cmds = Array.isArray(host.detectCommands) ? host.detectCommands : [];
+    const cmdFound = checkPath && cmds.some((c) => commandExistsOnPath(c, pathEnv));
+    if (dirFound || cmdFound) {
       detected.push(hostId);
     }
   }
@@ -804,6 +834,89 @@ function createLineReader() {
   };
 }
 
+export function runCheckboxSelector(items, options = {}) {
+  const input = options.input ?? process.stdin;
+  const output = options.output ?? process.stdout;
+  const title = options.title ?? "Understand Codebase: choose where to install";
+
+  return new Promise((resolve) => {
+    const ticked = new Set();
+    let cursor = 0;
+
+    const render = () => {
+      const lines = ["", title, ""];
+      items.forEach((item, idx) => {
+        const pointer = idx === cursor ? ">" : " ";
+        const mark = ticked.has(item.id) ? "[x]" : "[ ]";
+        const foundTag = item.found ? " (found)" : "";
+        lines.push(`${pointer} ${mark} ${idx + 1}. ${item.name}${foundTag}`);
+      });
+      lines.push("", "Up/Down move, Space select, Enter confirm (A toggle found, Q quit)");
+      output.write(`${lines.join("\n")}\n`);
+    };
+
+    readline.emitKeypressEvents(input);
+    const prevRaw = Boolean(input.isRaw);
+    if (typeof input.setRawMode === "function") {
+      input.setRawMode(true);
+    }
+    if (typeof input.resume === "function") {
+      input.resume();
+    }
+
+    const cleanup = () => {
+      input.removeListener("keypress", onKeypress);
+      if (typeof input.setRawMode === "function") {
+        input.setRawMode(prevRaw);
+      }
+      if (typeof input.pause === "function") {
+        input.pause();
+      }
+    };
+
+    const onKeypress = (_str, key = {}) => {
+      if (key.ctrl && key.name === "c") {
+        cleanup();
+        resolve(null);
+        return;
+      }
+      if (key.name === "up" || key.name === "k") {
+        cursor = (cursor - 1 + items.length) % items.length;
+        render();
+      } else if (key.name === "down" || key.name === "j") {
+        cursor = (cursor + 1) % items.length;
+        render();
+      } else if (key.name === "space") {
+        const cur = items[cursor];
+        if (cur) {
+          if (ticked.has(cur.id)) ticked.delete(cur.id);
+          else ticked.add(cur.id);
+        }
+        render();
+      } else if (key.name === "a") {
+        const foundItems = items.filter((i) => i.found);
+        const pool = foundItems.length > 0 ? foundItems : items;
+        const allTicked = pool.every((i) => ticked.has(i.id));
+        if (allTicked) {
+          for (const i of pool) ticked.delete(i.id);
+        } else {
+          for (const i of pool) ticked.add(i.id);
+        }
+        render();
+      } else if (key.name === "q" || key.name === "escape") {
+        cleanup();
+        resolve(null);
+      } else if (key.name === "return" || key.name === "enter") {
+        cleanup();
+        resolve(items.filter((i) => ticked.has(i.id)).map((i) => i.id));
+      }
+    };
+
+    input.on("keypress", onKeypress);
+    render();
+  });
+}
+
 async function promptHostSelection(action, baseDir, options = {}) {
   const hosts = loadHostManifests();
   const state = readInstalledState(baseDir);
@@ -823,6 +936,30 @@ async function promptHostSelection(action, baseDir, options = {}) {
     candidateIds = [...foundFirst, ...rest];
   }
 
+  const verb = action === "uninstall" ? "uninstall" : action === "update" ? "update" : "install";
+  const canUseRawCheckbox =
+    process.env.UC_FORCE_NO_TTY !== "1" &&
+    process.env.UC_ALLOW_REDIRECTED_INPUT !== "1" &&
+    Boolean(process.stdin.isTTY) &&
+    typeof process.stdin.setRawMode === "function";
+
+  let chosenIds = null;
+  if (canUseRawCheckbox) {
+    const items = candidateIds.map((id) => ({
+      id,
+      name: hosts[id].name,
+      found: action === "install" && detectedSet.has(id),
+    }));
+    const picked = await runCheckboxSelector(items, {
+      title: `Understand Codebase: choose where to ${verb}`,
+    });
+    if (!picked || picked.length === 0) {
+      console.log("Cancelled.");
+      process.exit(0);
+    }
+    chosenIds = picked;
+  }
+
   const reader = createLineReader();
   if (!reader) {
     console.error("No terminal found. Run again with --target codex,claude-code");
@@ -830,65 +967,64 @@ async function promptHostSelection(action, baseDir, options = {}) {
   }
 
   try {
-    const verb = action === "uninstall" ? "uninstall" : action === "update" ? "update" : "install";
-    console.log(`\nUnderstand Codebase: choose where to ${verb}\n`);
-    candidateIds.forEach((id, idx) => {
-      const label = hosts[id].name.padEnd(24, " ");
-      const foundTag = action === "install" && detectedSet.has(id) ? "(found)" : "";
-      console.log(`  [ ] ${idx + 1}. ${label} ${foundTag}`.trimEnd());
-    });
-    const allLabel = action === "install" ? "a. All detected" : "a. All installed";
-    console.log(`  ${allLabel}     n. None     q. Quit\n`);
+    if (!chosenIds) {
+      console.log(`\nUnderstand Codebase: choose where to ${verb}\n`);
+      candidateIds.forEach((id, idx) => {
+        const label = hosts[id].name.padEnd(24, " ");
+        const foundTag = action === "install" && detectedSet.has(id) ? "(found)" : "";
+        console.log(`  [ ] ${idx + 1}. ${label} ${foundTag}`.trimEnd());
+      });
+      const allLabel = action === "install" ? "a. All detected" : "a. All installed";
+      console.log(`  ${allLabel}     n. None     q. Quit\n`);
 
-    let chosenIds = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const answer = await reader.ask(
-        "Type numbers separated by commas (for example 1,3), or a / q: "
-      );
-      if (answer === null) {
-        console.error("No terminal found. Run again with --target codex,claude-code");
-        process.exit(1);
-      }
-      const trimmed = answer.trim().toLowerCase();
-      if (trimmed === "q" || trimmed === "n") {
-        console.log("Cancelled.");
-        process.exit(0);
-      }
-      if (trimmed === "a") {
-        const allPool =
-          action === "install"
-            ? candidateIds.filter((id) => detectedSet.has(id))
-            : candidateIds;
-        if (allPool.length === 0) {
-          console.log("No detected tools found. Choose numbers from the list, or q to quit.");
+      for (let attempt = 0; attempt < 3; attempt++) {
+        console.log("Type numbers separated by commas (for example 1,3), or a / q:");
+        const answer = await reader.ask("> ");
+        if (answer === null) {
+          console.error("No terminal found. Run again with --target codex,claude-code");
+          process.exit(1);
+        }
+        const trimmed = answer.trim().toLowerCase();
+        if (trimmed === "q" || trimmed === "n") {
+          console.log("Cancelled.");
+          process.exit(0);
+        }
+        if (trimmed === "a") {
+          const allPool =
+            action === "install"
+              ? candidateIds.filter((id) => detectedSet.has(id))
+              : candidateIds;
+          if (allPool.length === 0) {
+            console.log("No detected tools found. Choose numbers from the list, or q to quit.");
+            continue;
+          }
+          chosenIds = allPool;
+          break;
+        }
+        if (!trimmed) {
+          console.log("Empty input. Enter numbers separated by commas, or a / n / q.");
           continue;
         }
-        chosenIds = allPool;
+        const parts = trimmed.split(",").map((p) => p.trim()).filter(Boolean);
+        const invalid = parts.some((p) => !/^\d+$/.test(p));
+        if (invalid || parts.length === 0) {
+          console.log(`Invalid input "${answer.trim()}". Enter numbers 1-${candidateIds.length}, or a / n / q.`);
+          continue;
+        }
+        const nums = parts.map((p) => Number.parseInt(p, 10));
+        const outOfRange = nums.find((n) => n < 1 || n > candidateIds.length);
+        if (outOfRange !== undefined) {
+          console.log(`Number ${outOfRange} is out of range (1-${candidateIds.length}).`);
+          continue;
+        }
+        chosenIds = [...new Set(nums.map((n) => candidateIds[n - 1]))];
         break;
       }
-      if (!trimmed) {
-        console.log("Empty input. Enter numbers separated by commas, or a / n / q.");
-        continue;
-      }
-      const parts = trimmed.split(",").map((p) => p.trim()).filter(Boolean);
-      const invalid = parts.some((p) => !/^\d+$/.test(p));
-      if (invalid || parts.length === 0) {
-        console.log(`Invalid input "${answer.trim()}". Enter numbers 1-${candidateIds.length}, or a / n / q.`);
-        continue;
-      }
-      const nums = parts.map((p) => Number.parseInt(p, 10));
-      const outOfRange = nums.find((n) => n < 1 || n > candidateIds.length);
-      if (outOfRange !== undefined) {
-        console.log(`Number ${outOfRange} is out of range (1-${candidateIds.length}).`);
-        continue;
-      }
-      chosenIds = [...new Set(nums.map((n) => candidateIds[n - 1]))];
-      break;
-    }
 
-    if (!chosenIds) {
-      console.error("Too many invalid attempts.");
-      process.exit(1);
+      if (!chosenIds) {
+        console.error("Too many invalid attempts.");
+        process.exit(1);
+      }
     }
 
     const chosenNames = chosenIds.map((id) => hosts[id].name).join(" and ");

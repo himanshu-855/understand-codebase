@@ -1,12 +1,16 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  detectInstalledHosts,
   formatNextSteps,
   installForHost,
   loadHostManifests,
+  runCheckboxSelector,
 } from "../install.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -40,7 +44,7 @@ describe("INSTALLER_UX_SPEC", () => {
       {
         input: "x\n1,2\nY\n",
         encoding: "utf8",
-        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1" },
+        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1", UC_DISABLE_PATH_DETECT: "1" },
       }
     );
     expect(r1.status).toBe(0);
@@ -58,7 +62,7 @@ describe("INSTALLER_UX_SPEC", () => {
       {
         input: "q\n",
         encoding: "utf8",
-        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1" },
+        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1", UC_DISABLE_PATH_DETECT: "1" },
       }
     );
     expect(rQ.status).toBe(0);
@@ -71,7 +75,7 @@ describe("INSTALLER_UX_SPEC", () => {
       {
         input: "x\n999\n\n",
         encoding: "utf8",
-        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1" },
+        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1", UC_DISABLE_PATH_DETECT: "1" },
       }
     );
     expect(rBad.status).not.toBe(0);
@@ -129,7 +133,7 @@ describe("INSTALLER_UX_SPEC", () => {
       {
         input: "1\nY\n",
         encoding: "utf8",
-        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1" },
+        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1", UC_DISABLE_PATH_DETECT: "1" },
       }
     );
     expect(rUn.status).toBe(0);
@@ -179,7 +183,7 @@ describe("INSTALLER_UX_SPEC", () => {
     const psInteractive = spawnSync("powershell", ["-NoProfile", "-Command", psCmd], {
       input: "1\nY\n",
       encoding: "utf8",
-      env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1" },
+      env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1", UC_DISABLE_PATH_DETECT: "1" },
     });
     expect(psInteractive.status).toBe(0);
     expect(psInteractive.stdout).toContain("Understand Codebase: choose where to install");
@@ -226,7 +230,7 @@ describe("INSTALLER_UX_SPEC", () => {
       {
         input: "a\nY\n",
         encoding: "utf8",
-        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1" },
+        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1", UC_DISABLE_PATH_DETECT: "1" },
       }
     );
     expect(rUpdateMenu.status).toBe(0);
@@ -274,5 +278,147 @@ describe("INSTALLER_UX_SPEC", () => {
       hosts: Record<string, unknown>;
     };
     expect(Object.keys(migrated.hosts).sort()).toEqual(["codex", "gemini"]);
+  });
+
+  it("piped irm | iex install.ps1 shows instruction line and installs exactly 1,2 with redirected input", async () => {
+    const homeDir = makeTempDir("uc-ps-pipe-");
+    fs.mkdirSync(path.join(homeDir, ".gemini", "antigravity"), { recursive: true });
+    fs.mkdirSync(path.join(homeDir, ".codex"), { recursive: true });
+
+    const server = http.createServer((req, res) => {
+      if (req.url === "/install.ps1") {
+        res.writeHead(200, { "Content-Type": "text/plain" });
+        fs.createReadStream(INSTALL_PS1).pipe(res);
+      } else {
+        res.writeHead(404);
+        res.end();
+      }
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const { port } = server.address() as { port: number };
+
+    try {
+      const cmd = `& ([scriptblock]::Create((irm http://127.0.0.1:${port}/install.ps1))) -SourceDir "${REPO_ROOT}" -HomeDir "${homeDir}"`;
+      const result = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+        const child = spawn("powershell", ["-NoProfile", "-Command", cmd], {
+          stdio: ["pipe", "pipe", "pipe"],
+          env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1", UC_DISABLE_PATH_DETECT: "1" },
+        });
+        let stdout = "";
+        let stderr = "";
+        child.stdout.on("data", (d) => (stdout += d));
+        child.stderr.on("data", (d) => (stderr += d));
+        child.on("close", (code) => resolve({ code, stdout, stderr }));
+        child.stdin.write("1,2\nY\n");
+        child.stdin.end();
+      });
+
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain("Type numbers separated by commas (for example 1,3), or a / q:");
+      const state = JSON.parse(
+        fs.readFileSync(path.join(homeDir, ".understand-codebase-state", "installed-hosts.json"), "utf8")
+      ) as { hosts: Record<string, unknown> };
+      expect(Object.keys(state.hosts).sort()).toEqual(["antigravity", "codex"]);
+    } finally {
+      server.close();
+    }
+  }, 20000);
+
+  it("checkbox selector handles Up/Down, Space, A (toggle found), Enter, and Q", async () => {
+    class FakeKeyStream extends EventEmitter {
+      isTTY = true;
+      isRaw = false;
+      setRawMode(val: boolean) {
+        this.isRaw = val;
+      }
+      pause() {}
+      resume() {}
+    }
+
+    const fakeIn = new FakeKeyStream();
+    const outChunks: string[] = [];
+    const fakeOut = {
+      write(chunk: string) {
+        outChunks.push(chunk);
+        return true;
+      },
+    };
+
+    const items = [
+      { id: "antigravity", name: "Antigravity", found: true },
+      { id: "codex", name: "OpenAI Codex CLI", found: true },
+      { id: "cursor", name: "Cursor", found: false },
+    ];
+
+    const promise = runCheckboxSelector(items, {
+      input: fakeIn as unknown as NodeJS.ReadStream,
+      output: fakeOut as unknown as NodeJS.WriteStream,
+      title: "Understand Codebase: choose where to install",
+    });
+
+    // Move Down to codex, press Space to tick [x], then Enter to confirm
+    fakeIn.emit("keypress", "", { name: "down" });
+    fakeIn.emit("keypress", " ", { name: "space" });
+    fakeIn.emit("keypress", "\r", { name: "return" });
+
+    const selected = await promise;
+    expect(selected).toEqual(["codex"]);
+    const rendered = outChunks.join("");
+    expect(rendered).toContain("Up/Down move, Space select, Enter confirm");
+    expect(rendered).toContain("[x]");
+
+    // Test 'a' toggles all found, 'q' quits
+    const fakeIn2 = new FakeKeyStream();
+    const p2 = runCheckboxSelector(items, {
+      input: fakeIn2 as unknown as NodeJS.ReadStream,
+      output: fakeOut as unknown as NodeJS.WriteStream,
+      title: "Understand Codebase: choose where to install",
+    });
+    fakeIn2.emit("keypress", "a", { name: "a" });
+    fakeIn2.emit("keypress", "\r", { name: "return" });
+    expect(await p2).toEqual(["antigravity", "codex"]);
+
+    const fakeIn3 = new FakeKeyStream();
+    const p3 = runCheckboxSelector(items, {
+      input: fakeIn3 as unknown as NodeJS.ReadStream,
+      output: fakeOut as unknown as NodeJS.WriteStream,
+      title: "Understand Codebase: choose where to install",
+    });
+    fakeIn3.emit("keypress", "q", { name: "q" });
+    expect(await p3).toBeNull();
+  });
+
+  it("audits detectDirs per host (no shared ~/.vscode or ~/.agents) and detects CLI commands on PATH", () => {
+    const hosts = loadHostManifests();
+    for (const [hostId, host] of Object.entries(hosts)) {
+      const dirs: string[] = host.detectDirs ?? [];
+      expect(dirs).not.toContain(".vscode");
+      expect(dirs).not.toContain(".agents");
+      expect(dirs.length).toBeGreaterThan(0);
+
+      // Creating only this host's primary detectDir detects ONLY this host (with PATH disabled)
+      const h = makeTempDir(`uc-det-${hostId}-`);
+      const rel = dirs[0];
+      const full = path.join(h, rel);
+      if (rel.endsWith(".json")) {
+        fs.mkdirSync(path.dirname(full), { recursive: true });
+        fs.writeFileSync(full, "{}\n");
+      } else {
+        fs.mkdirSync(full, { recursive: true });
+      }
+      const detected = detectInstalledHosts(h, { checkPath: false });
+      expect(detected).toEqual([hostId]);
+    }
+
+    // PATH detection finds claude, codex, gemini even without config dirs
+    const emptyHome = makeTempDir("uc-path-home-");
+    const binDir = makeTempDir("uc-path-bin-");
+    const ext = process.platform === "win32" ? ".cmd" : "";
+    for (const cmd of ["claude", "codex", "gemini"]) {
+      const p = path.join(binDir, `${cmd}${ext}`);
+      fs.writeFileSync(p, process.platform === "win32" ? "@echo off\r\n" : "#!/bin/sh\n", { mode: 0o755 });
+    }
+    const detectedByPath = detectInstalledHosts(emptyHome, { pathEnv: binDir });
+    expect(detectedByPath).toEqual(expect.arrayContaining(["claude-code", "codex", "gemini"]));
   });
 });

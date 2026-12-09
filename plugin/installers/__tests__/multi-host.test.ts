@@ -150,7 +150,7 @@ describe("MULTI_HOST_SPEC requirements", () => {
     fs.mkdirSync(path.join(homeDir, ".gemini", "antigravity"), { recursive: true });
     fs.mkdirSync(path.join(homeDir, ".codex"), { recursive: true });
 
-    const detected = detectInstalledHosts(homeDir);
+    const detected = detectInstalledHosts(homeDir, { checkPath: false });
     expect(detected).toContain("antigravity");
     expect(detected).toContain("codex");
     expect(detected).not.toContain("cursor");
