@@ -50,7 +50,8 @@ describe("INSTALLER_UX_SPEC", () => {
     expect(r1.status).toBe(0);
     expect(r1.stdout).toContain("Understand Codebase: choose where to install");
     expect(r1.stdout).toContain("(found)");
-    expect(r1.stdout).toContain("Done. Next steps");
+    expect(r1.stdout).toContain("Done. Restart your AI tool, open your project and type /codebase");
+    expect(r1.stdout + r1.stderr).not.toContain("does not have registered auto-update hook support");
     expect(fs.existsSync(path.join(homeDir, ".gemini", "antigravity", "skills", "codebase"))).toBe(true);
     expect(fs.existsSync(path.join(homeDir, ".agents", "skills", "codebase"))).toBe(true);
 
@@ -143,28 +144,78 @@ describe("INSTALLER_UX_SPEC", () => {
     expect(fs.existsSync(path.join(homeDir, ".gemini", "antigravity", "skills", "codebase"))).toBe(false);
   });
 
-  it("formats Next Steps accurately per host, uses $ for Codex, marketplace for Claude Code, and <30 lines for 3 tools", () => {
-    const hosts = loadHostManifests();
-    for (const hostId of Object.keys(hosts)) {
-      const text = formatNextSteps([{ hostId, mcpSkipped: hosts[hostId].mcpFormat === "unverified", hooksSupported: Boolean(hosts[hostId].hooksSupported) }]);
-      expect(text).toContain("Run these inside the project you want to understand.");
-      if (hostId === "codex") {
-        expect(text).toContain("$codebase");
-        expect(text).toContain("codex");
-      } else if (hostId === "claude-code") {
-        expect(text).toContain("/plugin marketplace add himanshu-855/understand-codebase");
-        expect(text).toContain("installed by the plugin");
-      } else {
-        expect(text).toContain("/codebase");
-      }
-    }
+  it("formats simplified Done message with Codex/Claude exceptions and no hook spam or start commands", () => {
+    const basic = formatNextSteps([{ hostId: "antigravity" }]);
+    expect(basic).toBe("Done. Restart your AI tool, open your project and type /codebase");
+    expect(basic).not.toContain("Start it with");
+    expect(basic).not.toContain("auto-update hook");
 
-    const threeTools = formatNextSteps([
-      { hostId: "claude-code", hooksSupported: true },
-      { hostId: "codex", hooksSupported: false },
-      { hostId: "antigravity", hooksSupported: true },
-    ]);
-    expect(threeTools.split(/\r?\n/).length).toBeLessThan(30);
+    const withCodex = formatNextSteps([{ hostId: "codex" }]);
+    expect(withCodex).toContain("Done. Restart your AI tool, open your project and type /codebase");
+    expect(withCodex).toContain("In Codex, type $codebase instead.");
+    expect(withCodex).not.toContain("Start it with");
+
+    const withClaude = formatNextSteps([{ hostId: "claude-code" }]);
+    expect(withClaude).toContain("In Claude Code, first run:");
+    expect(withClaude).toContain("/plugin marketplace add himanshu-855/understand-codebase");
+    expect(withClaude).toContain("/plugin install understand-codebase@understand-codebase");
+    expect(withClaude).not.toContain("Start it with");
+  });
+
+  it("uses short confirmation 'Install for N tools? [Y/n]' when more than 3 tools are selected", () => {
+    const homeDir = makeTempDir("uc-ux-4tools-");
+    const r = spawnSync(
+      process.execPath,
+      [INSTALL_MJS, "--action", "install", "--interactive", "--home", homeDir],
+      {
+        input: "1,2,3,4\nY\n",
+        encoding: "utf8",
+        env: { ...process.env, UC_ALLOW_REDIRECTED_INPUT: "1", UC_DISABLE_PATH_DETECT: "1" },
+      }
+    );
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("Install for 4 tools? [Y/n]");
+  });
+
+  it("appends [mcp_servers.understand-codebase] to normal Codex config.toml with comments, quoted tables, multiline arrays, and [[tables]]", () => {
+    const homeDir = makeTempDir("uc-codex-toml-");
+    const codexTomlPath = path.join(homeDir, ".codex", "config.toml");
+    fs.mkdirSync(path.dirname(codexTomlPath), { recursive: true });
+    const normalToml = [
+      "# Codex user config",
+      'model = "gpt-5-codex"',
+      "",
+      '[projects."C:\\\\work\\\\app"]',
+      'trust_level = "trusted"',
+      "",
+      "[mcp_servers.other]",
+      'command = "npx"',
+      "args = [",
+      '  "-y",',
+      '  "@example/server",',
+      "]",
+      "",
+      "[[profiles]]",
+      'name = "fast"',
+      "",
+    ].join("\n");
+    fs.writeFileSync(codexTomlPath, normalToml, "utf8");
+
+    const res = installForHost("codex", { homeDir });
+    expect(res.mcpManualEntry).toBeUndefined();
+    expect(fs.existsSync(`${codexTomlPath}.bak`)).toBe(true);
+    expect(fs.readFileSync(`${codexTomlPath}.bak`, "utf8")).toBe(normalToml);
+
+    const updated = fs.readFileSync(codexTomlPath, "utf8");
+    expect(updated).toContain(normalToml.trimEnd());
+    expect(updated).toContain("[mcp_servers.understand-codebase]");
+
+    // Uninstall removes only our section and leaves normalToml intact
+    installForHost("codex", { homeDir, action: "uninstall" });
+    const afterUninstall = fs.readFileSync(codexTomlPath, "utf8");
+    expect(afterUninstall).toContain("[[profiles]]");
+    expect(afterUninstall).toContain('  "-y",');
+    expect(afterUninstall).not.toContain("[mcp_servers.understand-codebase]");
   });
 
   it("PowerShell handles redirected input and no-terminal cleanly", () => {
@@ -187,7 +238,7 @@ describe("INSTALLER_UX_SPEC", () => {
     });
     expect(psInteractive.status).toBe(0);
     expect(psInteractive.stdout).toContain("Understand Codebase: choose where to install");
-    expect(psInteractive.stdout).toContain("Done. Next steps");
+    expect(psInteractive.stdout).toContain("Done. Restart your AI tool, open your project and type /codebase");
     expect(fs.existsSync(path.join(homeDir, ".agents", "skills", "codebase"))).toBe(true);
   });
 

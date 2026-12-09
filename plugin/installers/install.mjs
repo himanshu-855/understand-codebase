@@ -134,19 +134,6 @@ function safeUpdateJsonFile(filePath, mutator, options = {}) {
   return { parseFailed: false, createdNow: !existedBefore };
 }
 
-function isBasicValidToml(raw) {
-  for (const rawLine of raw.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith("#")) continue;
-    if (line.startsWith("[")) {
-      if (!/^\[+[^\]]+\]+(?:\s*#.*)?$/.test(line)) return false;
-      continue;
-    }
-    if (!/^[A-Za-z0-9_.-]+\s*=/.test(line)) return false;
-  }
-  return true;
-}
-
 function stripTomlSection(raw, sectionHeader) {
   const lines = raw.split(/\r?\n/);
   const out = [];
@@ -173,18 +160,16 @@ function safeUpdateTomlMcp(filePath, mcpServerEntry, action, options = {}) {
   const existedBefore = fs.existsSync(filePath);
   if (existedBefore) {
     existing = fs.readFileSync(filePath, "utf8");
-    if (!isBasicValidToml(existing)) {
-      return { parseFailed: true, createdNow: false };
-    }
     if (!isCreatedByUs && action !== "uninstall" && !fs.existsSync(`${filePath}.bak`)) {
       fs.copyFileSync(filePath, `${filePath}.bak`);
     }
   }
 
   const section = "mcp_servers.understand-codebase";
-  const cleaned = stripTomlSection(existing, section);
+  const hasOurSection = existing.split(/\r?\n/).some((l) => l.trim() === `[${section}]`);
   if (action === "uninstall") {
-    if (existedBefore) {
+    if (existedBefore && hasOurSection) {
+      const cleaned = stripTomlSection(existing, section);
       fs.writeFileSync(filePath, cleaned ? `${cleaned}\n` : "", "utf8");
     }
     return { parseFailed: false, createdNow: false };
@@ -192,7 +177,8 @@ function safeUpdateTomlMcp(filePath, mcpServerEntry, action, options = {}) {
 
   const normalizedEntry = mcpServerEntry.replace(/\\/g, "/");
   const block = `[${section}]\ncommand = "node"\nargs = ["${normalizedEntry}"]\n`;
-  const next = cleaned ? `${cleaned}\n\n${block}` : block;
+  const base = hasOurSection ? stripTomlSection(existing, section) : existing.trimEnd();
+  const next = base ? `${base}\n\n${block}` : block;
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, next, "utf8");
   return { parseFailed: false, createdNow: !existedBefore };
@@ -331,9 +317,6 @@ function registerHooksForHost(hostId, host, baseDir, bundleDest, action, created
     };
   }
 
-  console.error(
-    `[understand-codebase] Note: ${host.name} does not have registered auto-update hook support; run ${host.invocationPrefix ?? "/"}codebase manually to update.`
-  );
   return { hooksSupported: false, hooksConfigPath: null, createdHookRel: null };
 }
 
@@ -719,48 +702,18 @@ export function runDoctor(options = {}) {
 }
 
 export function formatNextSteps(entries = []) {
-  const hosts = loadHostManifests();
-  const lines = [
-    "Done. Next steps",
-    "Run these inside the project you want to understand.",
-  ];
+  const ids = new Set(entries.map((e) => e.hostId));
+  const lines = ["Done. Restart your AI tool, open your project and type /codebase"];
 
-  for (const entry of entries) {
-    const hostId = entry.hostId;
-    const host = hosts[hostId];
-    if (!host) continue;
-    const prefix = host.invocationPrefix ?? "/";
-    lines.push("", host.name);
-
-    if (hostId === "claude-code") {
-      lines.push(
-        "  1. In Claude Code, run:  /plugin marketplace add himanshu-855/understand-codebase",
-        "                           /plugin install understand-codebase@understand-codebase",
-        `  2. Restart it. Start it with:  ${host.startCommand ?? "claude"}`,
-        `  3. In your project, type:  ${prefix}codebase   then:  ${prefix}codebase-dashboard`,
-        "  (Commands are installed by the plugin, not by this script.)"
-      );
-    } else if (host.kind === "cli" && host.startCommand) {
-      lines.push(
-        `  1. Start it with:  ${host.startCommand}`,
-        `  2. In your project, type:  ${prefix}codebase   then:  ${prefix}codebase-dashboard`
-      );
-    } else {
-      lines.push(
-        `  1. Restart ${host.name}, then open your project`,
-        `  2. In your project, type:  ${prefix}codebase   then:  ${prefix}codebase-dashboard`
-      );
-    }
-
-    if (entry.mcpSkipped || host.mcpFormat === "unverified") {
-      lines.push(
-        `  Note: MCP config for ${host.name} is unverified; add "${host.mcpKey ?? "mcpServers"}" manually if needed.`
-      );
-    } else if (!host.hooksSupported) {
-      lines.push(
-        `  Note: Auto-update hooks are unavailable in ${host.name}; run ${prefix}codebase manually to update.`
-      );
-    }
+  if (ids.has("codex")) {
+    lines.push("In Codex, type $codebase instead.");
+  }
+  if (ids.has("claude-code")) {
+    lines.push(
+      "In Claude Code, first run:",
+      "  /plugin marketplace add himanshu-855/understand-codebase",
+      "  /plugin install understand-codebase@understand-codebase"
+    );
   }
 
   return lines.join("\n");
@@ -1088,9 +1041,12 @@ async function promptHostSelection(action, baseDir, options = {}) {
       }
     }
 
-    const chosenNames = chosenIds.map((id) => hosts[id].name).join(" and ");
+    const chosenSummary =
+      chosenIds.length > 3
+        ? `${chosenIds.length} tools`
+        : chosenIds.map((id) => hosts[id].name).join(" and ");
     const actionCap = verb.charAt(0).toUpperCase() + verb.slice(1);
-    const confirm = await reader.ask(`${actionCap} for ${chosenNames}? [Y/n] `);
+    const confirm = await reader.ask(`${actionCap} for ${chosenSummary}? [Y/n] `);
     if (confirm !== null && confirm.trim().toLowerCase() === "n") {
       console.log("Cancelled.");
       process.exit(0);
