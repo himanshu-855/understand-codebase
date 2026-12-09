@@ -179,7 +179,7 @@ describe("FIX_REQUEST Major items 4-9", () => {
       "graph-reviewer.md",
     ];
     for (const agentFile of expectedAgents) {
-      expect(installedSkill).toContain(`understand-codebase/agents/${agentFile}"`);
+      expect(installedSkill).toContain(`.understand-codebase/plugin/bundle/agents/${agentFile}"`);
     }
   });
 
@@ -223,6 +223,7 @@ describe("FIX_REQUEST Major items 4-9", () => {
       }
     }
     const readme = fs.readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
-    expect(readme).toContain("claude-code` *(untested");
+    expect(readme).toContain("Claude Code");
+    expect(readme).toContain("Untested");
   });
 });

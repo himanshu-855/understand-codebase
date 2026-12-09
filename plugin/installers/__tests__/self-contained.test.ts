@@ -41,7 +41,7 @@ describe("self-contained Antigravity installation", () => {
     expect(res.skillsInstalled).toHaveLength(9);
 
     const installedSkillsDir = path.join(tempHome, ".gemini", "antigravity", "skills");
-    const installedBundleDir = path.join(tempHome, ".gemini", "antigravity", "understand-codebase");
+    const installedBundleDir = path.join(tempHome, ".understand-codebase", "plugin", "bundle");
     expect(fs.existsSync(path.join(installedSkillsDir, "codebase", "SKILL.md"))).toBe(true);
     expect(fs.existsSync(path.join(installedBundleDir, "dashboard", "index.html"))).toBe(true);
     expect(fs.existsSync(path.join(installedBundleDir, "wasm", "web-tree-sitter.wasm"))).toBe(true);

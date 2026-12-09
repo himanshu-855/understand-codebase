@@ -1,0 +1,33 @@
+# Supported AI Coding Hosts
+
+Single source of truth: [`plugin/installers/hosts.json`](../plugin/installers/hosts.json).
+
+All global installs clone this repository once into `~/.understand-codebase/` (updated via `git pull`), link skill folders on macOS/Linux (copy on Windows), and configure MCP/hooks only where the host's official documentation confirms the file path and format. Where MCP or skills could not be confirmed from official documentation, it is marked **unverified** and nothing is written for that part.
+
+| Host ID | Name | Global Skills Dir | MCP Config & Format | Hooks | Invocation | Doc URL |
+| --- | --- | --- | --- | --- | --- | --- |
+| `antigravity` | Antigravity | `~/.gemini/antigravity/skills` | `~/.gemini/antigravity/mcp_config.json` (`mcpServers`, JSON) | `~/.gemini/config/hooks.json` | `/codebase` | `https://antigravity.google/docs` |
+| `claude-code` | Claude Code | Primary: `.claude-plugin/marketplace.json` (`./plugin/bundle`); Fallback: `~/.claude/skills` | `~/.claude.json` (`mcpServers`, JSON) | `~/.claude/settings.json` | `/codebase` | `https://docs.anthropic.com/en/docs/claude-code/skills` |
+| `codex` | OpenAI Codex CLI | `~/.agents/skills` | `~/.codex/config.toml` (`[mcp_servers.understand-codebase]`, TOML) | None | `$codebase` | `https://developers.openai.com/codex/skills` |
+| `gemini` | Gemini CLI | `~/.agents/skills` | `~/.gemini/settings.json` (`mcpServers`, JSON) | None | `/codebase` | `https://geminicli.com/docs/cli/skills/` |
+| `opencode` | OpenCode | `~/.agents/skills` | `~/.config/opencode/opencode.json` (`mcp`, JSON) | None | `/codebase` | `https://opencode.ai/docs/skills/` |
+| `vscode` | GitHub Copilot (VS Code) | `~/.copilot/skills` | `~/.copilot/mcp-config.json` (`mcpServers`, JSON) | None | `/codebase` | `https://code.visualstudio.com/docs/copilot/customization/agent-skills` |
+| `cursor` | Cursor | `~/.cursor/skills` | `~/.cursor/mcp.json` (`mcpServers`, JSON) | None | `/codebase` | `https://docs.cursor.com/context/skills` |
+| `kiro` | Kiro | `~/.kiro/skills` | `~/.kiro/settings/mcp.json` (`mcpServers`, JSON) | None | `/codebase` | `https://kiro.dev/docs/skills/` |
+| `cline` | Cline | `~/.cline/skills` | `~/.cline/data/settings/cline_mcp_settings.json` (`mcpServers`, JSON) | None | `/codebase` | `https://docs.cline.bot/features/mcp/configuring-mcp-servers` |
+| `kimi` | Kimi Code CLI | `~/.agents/skills` | `~/.kimi-code/mcp.json` (`mcpServers`, JSON) | None | `/codebase` | `https://www.kimi.com/coding/docs/en/kimi-cli.html` |
+| `trae` | Trae | `~/.trae/skills` | **unverified** (global MCP managed in UI; skipped) | None | `/codebase` | `https://docs.trae.ai/ide/model-context-protocol` |
+| `devin` | Devin | `~/.agents/skills` | **unverified** (global MCP config path/schema; skipped) | None | `/codebase` | `https://docs.devin.ai/work-with-devin/skills` |
+| `pi` | Pi Coding Agent | `~/.agents/skills` | **unverified** (skipped) | None | `/codebase` | `https://pi.dev/` |
+| `vibe` | Mistral Vibe | `~/.vibe/skills` | **unverified** (global MCP format in `config.toml`; skipped) | None | `/codebase` | `https://docs.mistral.ai/` |
+| `openclaw` | OpenClaw | `~/.agents/skills` | **unverified** (skipped) | None | `/codebase` | `https://docs.openclaw.ai/tools/skills` |
+| `hermes` | Hermes Agent | **unverified** (not installed) | **unverified** (not installed) | None | — | — |
+| `nanobot` | Nanobot | **unverified** (not installed) | **unverified** (not installed) | None | — | — |
+
+## Shared Skills Directory (`~/.agents/skills`)
+
+`codex`, `gemini`, `opencode`, `kimi`, `devin`, `pi`, and `openclaw` share `~/.agents/skills`. `~/.understand-codebase/installed-hosts.json` tracks active hosts so uninstalling one host leaves shared skill folders intact while another host still uses them.
+
+## Claude Code Note
+
+Use **either** the marketplace plugin (`/plugin marketplace add himanshu-855/understand-codebase` + `/plugin install understand-codebase@understand-codebase`) **or** `--target claude-code` (`~/.claude/skills`). Do not install both, or commands will appear twice.

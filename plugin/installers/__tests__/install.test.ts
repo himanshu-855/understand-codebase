@@ -20,7 +20,7 @@ describe("host tool installers", () => {
         "antigravity",
         "claude-code",
         "cursor",
-        "copilot",
+        "vscode",
         "codex",
         "gemini",
         "opencode",
@@ -34,11 +34,11 @@ describe("host tool installers", () => {
     const targetDir = fs.mkdtempSync(path.join(os.tmpdir(), "uc-install-"));
     tempDirs.push(targetDir);
 
-    const dry = installForHost("cursor", { targetDir, dryRun: true });
+    const dry = installForHost("cursor", { targetDir, project: true, dryRun: true });
     expect(dry.dryRun).toBe(true);
     expect(fs.existsSync(dry.mcpConfigPath)).toBe(false);
 
-    const real = installForHost("cursor", { targetDir, dryRun: false });
+    const real = installForHost("cursor", { targetDir, project: true, dryRun: false });
     expect(real.skillsInstalled.length).toBeGreaterThanOrEqual(9);
     expect(fs.existsSync(path.join(targetDir, ".cursor", "skills", "codebase", "SKILL.md"))).toBe(true);
     expect(fs.existsSync(real.mcpConfigPath)).toBe(true);
@@ -48,7 +48,7 @@ describe("host tool installers", () => {
     expect(mcpJson.mcpServers["understand-codebase"]).toBeDefined();
     expect(mcpJson.mcpServers["understand-codebase"]?.args[0]).toContain(targetDir);
 
-    const uninstalled = installForHost("cursor", { targetDir, action: "uninstall" });
+    const uninstalled = installForHost("cursor", { targetDir, project: true, action: "uninstall" });
     expect(uninstalled.removed.length).toBeGreaterThan(0);
     expect(fs.existsSync(path.join(targetDir, ".cursor", "skills", "codebase"))).toBe(false);
     expect(fs.existsSync(path.join(targetDir, ".cursor", "understand-codebase"))).toBe(false);

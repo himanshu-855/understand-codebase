@@ -34,7 +34,7 @@ Builds `.uc/domain-graph.json` describing the codebase's business domains, user/
    - **Rule:** Every `linkedNodeIds` and `nodeIds` entry MUST be an exact node `id` from `.uc/knowledge-graph.json`. Never invent IDs or file paths.
 3. Run the deterministic merge & validation script:
    ```bash
-   node "<plugin-root>/skills/codebase-domain/merge-domain.mjs" "<target-dir>"
+   node "${CLAUDE_PLUGIN_ROOT}/skills/codebase-domain/merge-domain.mjs" "<target-dir>"
    ```
    The script rejects any invented node IDs, drops steps with no valid linked nodes, derives `contains_flow` / `flow_step` / `cross_domain` edges, and writes `.uc/domain-graph.json` atomically.
 4. Report the domain/flow/step counts and any rejected IDs to the user.

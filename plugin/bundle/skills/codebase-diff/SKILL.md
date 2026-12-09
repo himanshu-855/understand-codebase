@@ -8,5 +8,5 @@ description: Show components affected by current uncommitted git changes and wri
 Usage: `/codebase-diff [path]`
 
 ```bash
-node plugin/skills/codebase-diff/diff.mjs "<path>"
+node "${CLAUDE_PLUGIN_ROOT}/skills/codebase-diff/diff.mjs" "<path>"
 ```

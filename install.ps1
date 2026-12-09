@@ -1,11 +1,12 @@
 param(
-  [ValidateSet("install", "update", "uninstall")]
+  [ValidateSet("install", "update", "uninstall", "doctor")]
   [string]$Action = "install",
-  [string]$Target = "antigravity",
+  [string]$Target = "",
   [string]$HomeDir = $HOME,
   [string]$TargetDir = (Get-Location).Path,
   [string]$SourceDir = "",
-  [string]$RepoUrl = "https://github.com/himanshu-855/understand-codebase.git"
+  [string]$RepoUrl = "https://github.com/himanshu-855/understand-codebase.git",
+  [switch]$Project
 )
 
 $ErrorActionPreference = "Stop"
@@ -15,7 +16,6 @@ function Fail-Clean([string]$Message) {
   exit 1
 }
 
-# Prerequisite checks (no stack trace)
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
 if (-not $nodeCmd) {
   Fail-Clean "Node.js 22 or newer is required. Install it from https://nodejs.org/ and re-run."
@@ -25,88 +25,91 @@ if (-not $nodeVerRaw -or ([int]$nodeVerRaw -lt 22)) {
   Fail-Clean "Node.js 22 or newer is required (found v$nodeVerRaw). Upgrade at https://nodejs.org/ and re-run."
 }
 
-if ($Action -ne "uninstall" -and -not $SourceDir) {
-  $gitCmd = Get-Command git -ErrorAction SilentlyContinue
-  if (-not $gitCmd) {
-    Fail-Clean "Git is required to download Understand Codebase. Install Git from https://git-scm.com/downloads and re-run."
-  }
+$ucHome = Join-Path $HomeDir ".understand-codebase"
+$projectArgs = if ($Project) { @("--project") } else { @() }
+
+if ($Action -eq "doctor") {
+  $baseRoot = if ($SourceDir) { $SourceDir } elseif (Test-Path (Join-Path $ucHome "plugin\installers\install.mjs")) { $ucHome } else { $PSScriptRoot }
+  if (-not $baseRoot) { Fail-Clean "Understand Codebase is not installed at $ucHome." }
+  $installerMjs = Join-Path $baseRoot "plugin\installers\install.mjs"
+  & node $installerMjs --action doctor --home $HomeDir --dir $TargetDir @projectArgs
+  exit $LASTEXITCODE
 }
 
-$tmpClone = $null
-try {
-  if ($Action -eq "uninstall" -and -not $SourceDir -and (-not $PSScriptRoot)) {
-    # In-memory scriptblock uninstall (e.g. irm ... | iex) needs no repo clone
-    $baseDir = if ($Target -eq "antigravity") { $HomeDir } else { $TargetDir }
-    $skillsList = @("codebase","codebase-chat","codebase-dashboard","codebase-diff","codebase-domain","codebase-explain","codebase-figma","codebase-knowledge","codebase-onboard")
-    $hostSubdirs = @{
-      "antigravity" = @(".gemini\antigravity\skills", ".gemini\antigravity\understand-codebase", ".gemini\antigravity\mcp_config.json", "mcpServers")
-      "claude-code" = @(".claude\skills", ".claude\understand-codebase", ".mcp.json", "mcpServers")
-      "cursor"      = @(".cursor\skills", ".cursor\understand-codebase", ".cursor\mcp.json", "mcpServers")
-      "copilot"     = @(".github\skills", ".github\understand-codebase", ".vscode\mcp.json", "servers")
-      "codex"       = @(".codex\skills", ".codex\understand-codebase", ".codex\mcp.json", "mcpServers")
-      "gemini"      = @(".gemini\skills", ".gemini\understand-codebase", ".gemini\settings.json", "mcpServers")
-      "opencode"    = @(".opencode\skills", ".opencode\understand-codebase", "opencode.json", "mcp")
-      "kiro"        = @(".kiro\skills", ".kiro\understand-codebase", ".kiro\settings\mcp.json", "mcpServers")
-      "trae"        = @(".trae\skills", ".trae\understand-codebase", ".trae\mcp.json", "mcpServers")
-      "cline"       = @(".clinerules\skills", ".clinerules\understand-codebase", ".cline\mcp_settings.json", "mcpServers")
-      "devin"       = @(".devin\skills", ".devin\understand-codebase", ".devin\mcp.json", "mcpServers")
-    }
-    $cfg = $hostSubdirs[$Target]
-    if (-not $cfg) { Fail-Clean "Unknown target '$Target'." }
-    foreach ($s in $skillsList) {
-      $p = Join-Path (Join-Path $baseDir $cfg[0]) $s
-      if (Test-Path $p) { Remove-Item -Recurse -Force $p }
-    }
-    $b = Join-Path $baseDir $cfg[1]
-    if (Test-Path $b) { Remove-Item -Recurse -Force $b }
-    $mcpFile = Join-Path $baseDir $cfg[2]
-    if (Test-Path $mcpFile) {
-      & node -e "const fs=require('fs'),p=process.argv[1],k=process.argv[2];try{const j=JSON.parse(fs.readFileSync(p,'utf8'));if(j[k]&&j[k]['understand-codebase']){delete j[k]['understand-codebase'];fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');}}catch{}" $mcpFile $cfg[3]
-    }
-    if ($Target -eq "antigravity") {
-      $hooksFile = Join-Path $baseDir ".gemini\config\hooks.json"
-      if (Test-Path $hooksFile) {
-        & node -e "const fs=require('fs'),p=process.argv[1];try{const j=JSON.parse(fs.readFileSync(p,'utf8'));if(j['understand-codebase']){delete j['understand-codebase'];fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');}}catch{}" $hooksFile
+if ($Action -eq "uninstall") {
+  $baseRoot = if ($SourceDir) { $SourceDir } elseif (Test-Path (Join-Path $ucHome "plugin\installers\install.mjs")) { $ucHome } else { $PSScriptRoot }
+  if ($baseRoot -and (Test-Path (Join-Path $baseRoot "plugin\installers\install.mjs"))) {
+    $installerMjs = Join-Path $baseRoot "plugin\installers\install.mjs"
+    if (-not $Target) {
+      $stateFile = Join-Path $ucHome "installed-hosts.json"
+      if (Test-Path $stateFile) {
+        $Target = (& node -e "const fs=require('fs');try{const s=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));console.log(Object.keys(s.hosts||{}).join(','));}catch{}" $stateFile)
       }
-    } elseif ($Target -eq "claude-code") {
-      $settingsFile = Join-Path $baseDir ".claude\settings.json"
-      if (Test-Path $settingsFile) {
-        & node -e "const fs=require('fs'),p=process.argv[1];try{const j=JSON.parse(fs.readFileSync(p,'utf8'));const f=(a)=>Array.isArray(a)?a.filter(g=>!Array.isArray(g?.hooks)||!g.hooks.some(h=>typeof h?.command==='string'&&h.command.includes('understand-codebase/hooks/'))):[];if(j.hooks){j.hooks.SessionStart=f(j.hooks.SessionStart);j.hooks.PostToolUse=f(j.hooks.PostToolUse);fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');}}catch{}" $settingsFile
-      }
+      if (-not $Target) { $Target = "antigravity" }
     }
+    & node $installerMjs --action uninstall --target $Target --home $HomeDir --dir $TargetDir @projectArgs
+    if ($LASTEXITCODE -ne 0) { Fail-Clean "Uninstall failed." }
     Write-Host "[understand-codebase] uninstall complete for target '$Target'." -ForegroundColor Green
     return
   }
-
-  $repoRoot = $SourceDir
-  if ($Action -ne "uninstall" -and -not $repoRoot) {
-    $tmpClone = Join-Path ([System.IO.Path]::GetTempPath()) ("uc-install-" + [System.Guid]::NewGuid().ToString("N"))
-    $prevEap = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    & git clone --quiet --depth 1 $RepoUrl $tmpClone 2>&1 | Out-Null
-    $cloneExit = $LASTEXITCODE
-    $ErrorActionPreference = $prevEap
-    if ($cloneExit -ne 0) {
-      Fail-Clean "Failed to clone $RepoUrl. Check your network connection or Git access and re-run."
-    }
-    $repoRoot = $tmpClone
-  } elseif (-not $repoRoot) {
-    $repoRoot = $PSScriptRoot
+  foreach ($s in @("codebase","codebase-chat","codebase-dashboard","codebase-diff","codebase-domain","codebase-explain","codebase-figma","codebase-knowledge","codebase-onboard")) {
+    Remove-Item -Recurse -Force (Join-Path $HomeDir ".gemini\antigravity\skills\$s") -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force (Join-Path $HomeDir ".agents\skills\$s") -ErrorAction SilentlyContinue
   }
+  if (Test-Path $ucHome) { Remove-Item -Recurse -Force $ucHome -ErrorAction SilentlyContinue }
+  Write-Host "[understand-codebase] uninstall complete." -ForegroundColor Green
+  return
+}
 
-  $installerMjs = Join-Path $repoRoot "plugin\installers\install.mjs"
-  if (-not (Test-Path $installerMjs)) {
-    Fail-Clean "Installer script not found at $installerMjs."
-  }
-
-  & node $installerMjs --action $Action --target $Target --home $HomeDir --dir $TargetDir
-  if ($LASTEXITCODE -ne 0) {
-    Fail-Clean "Installation failed."
-  }
-
-  Write-Host "[understand-codebase] $Action complete for target '$Target'. Restart your AI tool and run /codebase." -ForegroundColor Green
-} finally {
-  if ($tmpClone -and (Test-Path $tmpClone)) {
-    Remove-Item -Recurse -Force $tmpClone -ErrorAction SilentlyContinue
+if (-not $SourceDir) {
+  $gitCmd = Get-Command git -ErrorAction SilentlyContinue
+  if (-not $gitCmd) {
+    Fail-Clean "Git is required to install Understand Codebase. Install Git from https://git-scm.com/downloads and re-run."
   }
 }
+
+$repoRoot = $SourceDir
+if (-not $repoRoot) {
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  if ($Action -eq "update" -and (Test-Path (Join-Path $ucHome ".git"))) {
+    & git -C $ucHome pull --ff-only 2>&1 | Out-Null
+    $gitExit = $LASTEXITCODE
+  } else {
+    if (Test-Path $ucHome) { Remove-Item -Recurse -Force $ucHome }
+    & git clone --quiet --depth 1 $RepoUrl $ucHome 2>&1 | Out-Null
+    $gitExit = $LASTEXITCODE
+  }
+  $ErrorActionPreference = $prevEap
+  if ($gitExit -ne 0) {
+    Fail-Clean "Failed to sync $RepoUrl into $ucHome. Check your network connection or Git access and re-run."
+  }
+  $repoRoot = $ucHome
+}
+
+$installerMjs = Join-Path $repoRoot "plugin\installers\install.mjs"
+if (-not (Test-Path $installerMjs)) {
+  Fail-Clean "Installer script not found at $installerMjs."
+}
+
+if (-not $Target) {
+  $fileUrl = ([System.Uri]$installerMjs).AbsoluteUri
+  $detected = (& node -e "import('${fileUrl}').then(m=>console.log(m.detectInstalledHosts(process.argv[1]).join(',')))" $HomeDir 2>$null)
+  if ($detected) {
+    if ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+      $ans = Read-Host "[understand-codebase] Found $detected. Install for detected hosts? [Y/n]"
+      if (-not $ans -or $ans -match '^[Yy]$') { $Target = $detected } else { $Target = "antigravity" }
+    } else {
+      $Target = $detected
+    }
+  } else {
+    $Target = "antigravity"
+  }
+}
+
+& node $installerMjs --action $Action --target $Target --home $HomeDir --dir $TargetDir @projectArgs
+if ($LASTEXITCODE -ne 0) {
+  Fail-Clean "Installation failed."
+}
+
+Write-Host "[understand-codebase] $Action complete for target '$Target'. Restart your AI tool to use Understand Codebase." -ForegroundColor Green

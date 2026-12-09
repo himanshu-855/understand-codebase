@@ -135,4 +135,95 @@ describe("Claude Code hooks", () => {
     expect(stale.status).toBe(0);
     expect(stale.stdout).toContain("Warning: knowledge graph is stale");
   });
+
+  it("post-commit.mjs never rewrites knowledge-graph.json and ignores non-commit / failed / uninitialized commands", async () => {
+    const dir = makeTempDir();
+    fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "src", "a.ts"), "export function a() { return 1; }\n");
+
+    // 1. Repo without .uc/knowledge-graph.json -> must not create .uc/
+    const noGraph = spawnSync(process.execPath, [postCommitScript], {
+      input: JSON.stringify({
+        tool_name: "Bash",
+        tool_input: { command: 'git commit -m "init"' },
+        cwd: dir,
+      }),
+      encoding: "utf8",
+    });
+    expect(noGraph.status).toBe(0);
+    expect(fs.existsSync(path.join(dir, ".uc"))).toBe(false);
+
+    // Initialize graph with rich summaries
+    const { graph, fingerprints } = await analyzeRepository(dir);
+    for (const node of graph.nodes) {
+      node.summary = `Rich summary for ${node.id}`;
+    }
+    const graphPath = saveKnowledgeGraph(dir, graph);
+    const originalGraphRaw = fs.readFileSync(graphPath, "utf8");
+    saveMeta(dir, {
+      analyzedAt: graph.project.analyzedAt,
+      gitCommitHash: "",
+      fileCount: 1,
+    });
+    saveFingerprints(dir, fingerprints);
+    fs.writeFileSync(
+      path.join(dir, ".uc", "config.json"),
+      JSON.stringify({ autoUpdate: true, outputLanguage: "en" })
+    );
+
+    // 2. echo "git commit" and failed Antigravity command -> ignored
+    const echoCmd = spawnSync(process.execPath, [postCommitScript], {
+      input: JSON.stringify({
+        tool_name: "Bash",
+        tool_input: { command: 'echo "git commit"' },
+        cwd: dir,
+      }),
+      encoding: "utf8",
+    });
+    expect(echoCmd.status).toBe(0);
+    expect(echoCmd.stdout.trim()).toBe("");
+
+    fs.writeFileSync(
+      path.join(dir, "src", "a.ts"),
+      "export function a() { return 1; }\nexport function b() { return 2; }\n"
+    );
+
+    const failedAgy = spawnSync(process.execPath, [postCommitScript, "--host", "antigravity"], {
+      input: JSON.stringify({
+        cwd: dir,
+        hookEventName: "PostToolUse",
+        error: "exit status 1",
+        toolCall: { name: "run_command", args: { CommandLine: 'git commit -m "wip"' } },
+      }),
+      encoding: "utf8",
+    });
+    expect(failedAgy.status).toBe(0);
+    expect(fs.readFileSync(graphPath, "utf8")).toBe(originalGraphRaw);
+
+    // 3. Real structural commit (Claude Code + Antigravity) -> NEVER rewrites knowledge-graph.json!
+    const structuralCc = spawnSync(process.execPath, [postCommitScript], {
+      input: JSON.stringify({
+        tool_name: "Bash",
+        tool_input: { command: 'git commit -m "feat: add b"' },
+        cwd: dir,
+      }),
+      encoding: "utf8",
+    });
+    expect(structuralCc.status).toBe(0);
+    expect(JSON.parse(structuralCc.stdout).hookSpecificOutput.additionalContext).toContain("/codebase");
+    expect(fs.readFileSync(graphPath, "utf8")).toBe(originalGraphRaw);
+    expect(fs.existsSync(path.join(dir, ".uc", "intermediate", "batches.json"))).toBe(false);
+
+    const structuralAgy = spawnSync(process.execPath, [postCommitScript, "--host", "antigravity"], {
+      input: JSON.stringify({
+        cwd: dir,
+        hookEventName: "PostToolUse",
+        toolCall: { name: "run_command", args: { CommandLine: 'git commit -m "feat: add b"' } },
+      }),
+      encoding: "utf8",
+    });
+    expect(structuralAgy.status).toBe(0);
+    expect(JSON.parse(structuralAgy.stdout.trim())).toEqual({});
+    expect(fs.readFileSync(graphPath, "utf8")).toBe(originalGraphRaw);
+  }, 15000);
 });

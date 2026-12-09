@@ -140,7 +140,12 @@ async function main() {
     if (fs.existsSync(skillMd)) {
       const dest = path.join(BUNDLE_DIR, "skills", d.name, "SKILL.md");
       fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.copyFileSync(skillMd, dest);
+      const rawSkill = fs.readFileSync(skillMd, "utf8");
+      const claudeSkill = rawSkill.replace(
+        /"?(?:<plugin-root>|plugin)\/(skills|agents)\/([^\s"`)]*)"?/g,
+        '"${CLAUDE_PLUGIN_ROOT}/$1/$2"'
+      );
+      fs.writeFileSync(dest, claudeSkill, "utf8");
     }
   }
   copyDirRecursive(path.join(PLUGIN_DIR, "agents"), path.join(BUNDLE_DIR, "agents"));

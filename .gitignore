@@ -9,3 +9,5 @@ uc-test-kit.zip
 .agents/
 skills-lock.json
 landing-preview.html
+.rendered/
+installed-hosts.json

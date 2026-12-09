@@ -57,10 +57,24 @@ Open any repository and run `/codebase`, then `/codebase-dashboard`.
 
 - **Update (Windows):** `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/himanshu-855/understand-codebase/main/install.ps1))) -Action update`
 - **Uninstall (Windows):** `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/himanshu-855/understand-codebase/main/install.ps1))) -Action uninstall`
+- **Doctor (Windows / Bash):** `... -Action doctor` / `... | bash -s -- --action doctor`
 - **Update / Uninstall (macOS & Linux):** `curl -fsSL https://raw.githubusercontent.com/himanshu-855/understand-codebase/main/install.sh | bash -s -- --action update` (or `--action uninstall`)
-- **Host support status:**
-  - **Antigravity:** `~/.gemini/antigravity/skills`, `~/.gemini/antigravity/mcp_config.json`, and `~/.gemini/config/hooks.json` (`SessionStart` + `PostToolUse` auto-update hooks)
-  - **Other hosts (untested in their live runtimes):** `claude-code` *(untested; hooks in `.claude/settings.json`)*, `cursor` *(untested; no hook support)*, `copilot` *(untested; no hook support)*, `codex` *(untested; no hook support)*, `gemini` *(untested; no hook support)*, `opencode` *(untested; no hook support)*, `kiro` *(untested; no hook support)*, `trae` *(untested; no hook support)*, `cline` *(untested; no hook support)*, `devin` *(untested; no hook support)* — pass `-Target <host>` (PowerShell) or `--target <host>` (Bash) to install into a project directory. Only Antigravity and Claude Code *(untested)* register auto-update hooks; on other hosts, run `/codebase` manually to update.
+- **Project-local install:** pass `-Project` (PowerShell) or `--project` (Bash) to install into the current repository instead of `~/.understand-codebase/`.
+- **Host support status** (see [docs/HOSTS.md](docs/HOSTS.md) for verified paths and doc URLs, and [docs/HOST_TEST_SHEET.md](docs/HOST_TEST_SHEET.md) for live test steps):
+
+| Host | Install | Invocation | Auto-update Hooks | Live Host Status |
+| --- | --- | --- | --- | --- |
+| Antigravity | `--target antigravity` (default / auto-detected) | `/codebase` | `~/.gemini/config/hooks.json` | Untested *(automated install & script suite passed)* |
+| Claude Code | `/plugin marketplace add himanshu-855/understand-codebase` *(or `--target claude-code`, not both)* | `/codebase` | `~/.claude/settings.json` | Untested |
+| OpenAI Codex CLI | `--target codex` | `$codebase` | None | Untested |
+| Gemini CLI | `--target gemini` | `/codebase` | None | Untested |
+| OpenCode | `--target opencode` | `/codebase` | None | Untested |
+| GitHub Copilot (VS Code) | `--target vscode` | `/codebase` | None | Untested |
+| Cursor | `--target cursor` | `/codebase` | None | Untested |
+| Kiro | `--target kiro` | `/codebase` | None | Untested |
+| Cline | `--target cline` | `/codebase` | None | Untested |
+| Kimi Code CLI | `--target kimi` | `/codebase` | None | Untested |
+| Trae, Devin, Pi, Mistral Vibe, OpenClaw | `--target <id>` *(skills only; MCP unverified)* | `/codebase` | None | Untested |
 
 </details>
 

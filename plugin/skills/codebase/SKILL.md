@@ -43,7 +43,7 @@ Read `.uc/config.json` and instruct every agent to write all summaries, project 
    ```bash
    node plugin/skills/codebase/check-batches.mjs "<path>" --mark-dispatched
    ```
-   Invoke `"plugin/agents/file-analyzer.md"` agents (up to 5 in parallel) for each `pending` batch, writing summaries in `outputLanguage`. Re-run `check-batches.mjs` to retry any missing/invalid batch once.
+   Invoke `"plugin/agents/file-analyzer.md"` agents (up to 5 in parallel) for each `pending` batch, writing summaries in `outputLanguage`. If your host tool does not support sub-agents, analyze the pending batches one after another in the same session. Re-run `check-batches.mjs` to retry any missing/invalid batch once.
 
 4. **Merge (Step 4):**
    ```bash

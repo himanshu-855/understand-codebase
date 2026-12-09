@@ -1,0 +1,13 @@
+{
+  "name": "understand-codebase",
+  "owner": {
+    "name": "understand-codebase"
+  },
+  "plugins": [
+    {
+      "name": "understand-codebase",
+      "source": "./plugin/bundle",
+      "description": "Turn a codebase, Markdown wiki, or Figma design into an interactive knowledge graph with plain-English explanations, search, and guided tours."
+    }
+  ]
+}

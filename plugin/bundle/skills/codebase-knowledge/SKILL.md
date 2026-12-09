@@ -11,7 +11,7 @@ Parses a Markdown wiki into a knowledge graph (`article`, `topic`, `claim`, `sou
 
 1. Run the deterministic wiki scanner:
    ```bash
-   node "<plugin-root>/skills/codebase-knowledge/scan-knowledge.mjs" "<wiki-path>" --language "<lang>"
+   node "${CLAUDE_PLUGIN_ROOT}/skills/codebase-knowledge/scan-knowledge.mjs" "<wiki-path>" --language "<lang>"
    ```
 2. Optionally enrich article `summary`, `claims`, and `tour` descriptions in `.uc/knowledge-graph.json` using the host model in the configured `outputLanguage` (`en`, `zh`, `zh-TW`, `ja`, `ko`, `ru`, `vi`), without altering structural `id`s or `filePath`s.
 3. Launch `/codebase-dashboard "<wiki-path>"` to inspect the knowledge graph.

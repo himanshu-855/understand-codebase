@@ -10,5 +10,5 @@ Usage: `/codebase-onboard [path] [--out <file>]`
 Writes the Markdown onboarding guide to `.uc/onboarding.md` (or `--out <file>`) and prints it.
 
 ```bash
-node plugin/skills/codebase-onboard/onboard.mjs "<path>"
+node "${CLAUDE_PLUGIN_ROOT}/skills/codebase-onboard/onboard.mjs" "<path>"
 ```
