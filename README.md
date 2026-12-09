@@ -20,7 +20,7 @@ irm https://raw.githubusercontent.com/himanshu-855/understand-codebase/main/inst
 curl -fsSL https://raw.githubusercontent.com/himanshu-855/understand-codebase/main/install.sh | bash
 ```
 
-The installer clones the repository into `~/.understand-codebase/`, detects installed AI coding tools, and lets you select which ones to configure. For non-interactive runs, pass `--target <id>[,<id>]` or `--yes`. See [docs/HOSTS.md](docs/HOSTS.md) for supported tools and paths.
+The installer creates a shallow clone of this repository in `~/.understand-codebase/`, detects installed AI coding tools (including Antigravity, Claude Code, Codex, and other hosts listed as Tested or Untested in [docs/HOSTS.md](docs/HOSTS.md)), and lets you select which ones to configure. For non-interactive runs, pass `--target <id>[,<id>]` or `--yes`.
 
 <details>
 <summary>Update and uninstall</summary>
