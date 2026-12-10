@@ -65,7 +65,7 @@
     "graphology-communities-louvain": "^2.0.2",
     "ignore": "^7.0.0",
     "tree-sitter-scala": "0.24.0",
-    "web-tree-sitter": "^0.26.0",
+    "web-tree-sitter": "^0.27.2",
     "yaml": "^2.7.0",
     "zod": "^4.0.0"
   }
