@@ -207,24 +207,43 @@ function renderLogoPng(size = 512) {
 
 function rewriteSkillForOpenAi(rawMd, skillName) {
   let text = rawMd;
-  // Replace absolute/plugin-root/CLAUDE_PLUGIN_ROOT script refs for THIS skill with ./<script>
+  // Replace absolute/plugin-root/CLAUDE_PLUGIN_ROOT script refs for THIS skill with "<SKILL_DIR>/<script>"
   const skillScriptPattern = new RegExp(
     `"?(?:\\$\\{CLAUDE_PLUGIN_ROOT\\}|<plugin-root>|plugin)/skills/${skillName}/([^\\s"\`)]+)"?`,
     "g"
   );
-  text = text.replace(skillScriptPattern, '"./$1"');
-  // Replace agent definition paths with ./agents/<name>.md inside skills/codebase
+  text = text.replace(skillScriptPattern, '"<SKILL_DIR>/$1"');
+  // Replace agent definition paths with "<SKILL_DIR>/agents/<name>.md" inside skills/codebase
   text = text.replace(
     /"?(?:\$\{CLAUDE_PLUGIN_ROOT\}|<plugin-root>|plugin)\/agents\/([^\s"`)]+)"?/g,
-    '"./agents/$1"'
+    '"<SKILL_DIR>/agents/$1"'
   );
-  // Replace any remaining cross-skill refs safely with ../<skill>/<file>
+  // Replace any remaining cross-skill refs with "<SKILL_DIR>/../<skill>/<file>"
   text = text.replace(
     /"?(?:\$\{CLAUDE_PLUGIN_ROOT\}|<plugin-root>|plugin)\/skills\/([^\s"`)]+)"?/g,
-    '"../$1"'
+    '"<SKILL_DIR>/../$1"'
   );
   // Replace any remaining generic <plugin-root>
-  text = text.replace(/\$\{CLAUDE_PLUGIN_ROOT\}\//g, "./");
+  text = text.replace(/\$\{CLAUDE_PLUGIN_ROOT\}\//g, "<SKILL_DIR>/");
+
+  // Ensure path arguments like <path> are quoted inside bash/code blocks
+  text = text.replace(/(?<!")<path>(?!")/g, '"<path>"');
+
+  // Insert "Locate this skill" right after YAML frontmatter
+  const locateSection = [
+    "",
+    "## Locate this skill",
+    "",
+    "The folder that contains this `SKILL.md` file is `<SKILL_DIR>`. Before running any command below, resolve `<SKILL_DIR>` to its absolute path on disk and replace `<SKILL_DIR>` with that absolute path in every command and file read. Always quote path arguments so folders containing spaces work.",
+    "",
+  ].join("\n");
+
+  const fmMatch = /^(---\r?\n[\s\S]*?\r?\n---\r?\n)/.exec(text);
+  if (fmMatch) {
+    text = `${fmMatch[1]}${locateSection}${text.slice(fmMatch[1].length)}`;
+  } else {
+    text = `${locateSection}${text}`;
+  }
   return text;
 }
 
@@ -257,7 +276,7 @@ function buildManifest(format) {
       email: "himanshuchaudhari855@gmail.com",
       url: "https://github.com/himanshu-855/understand-codebase",
     },
-    homepage: "https://github.com/himanshu-855/understand-codebase#readme",
+    homepage: "https://understand-codebase.in",
     repository: "https://github.com/himanshu-855/understand-codebase",
     license: "MIT",
     keywords: [
@@ -283,7 +302,7 @@ function buildManifest(format) {
       "Generate interactive knowledge graph",
       "Create guided codebase tours",
     ],
-    websiteURL: "https://github.com/himanshu-855/understand-codebase",
+    websiteURL: "https://understand-codebase.in",
     supportURL: "https://github.com/himanshu-855/understand-codebase/issues",
     defaultPrompt: [
       "Analyze this repository and build its knowledge graph.",

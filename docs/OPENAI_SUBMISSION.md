@@ -32,7 +32,7 @@ Confirm or provide these values in the OpenAI Plugins portal before submitting:
 - [ ] **Submitting Organization & Verified Developer Identity:** Organization owner (or **Apps Management Write** role) with individual or business verification completed in OpenAI Platform organization settings.
 - [ ] **Local executor allowlist (if prompted):** If the portal rejects `requires_local_executor: true`, send your OpenAI Platform Organization ID to your OpenAI representative.
 - [ ] **`developerName`:** `Himanshu Chaudhari` (must match verified developer identity).
-- [ ] **`websiteURL`:** `https://github.com/himanshu-855/understand-codebase` (or custom product site if preferred).
+- [ ] **`websiteURL`:** `https://understand-codebase.in`
 - [ ] **`supportURL`:** `https://github.com/himanshu-855/understand-codebase/issues`
 - [ ] **`privacyPolicyURL` / `termsOfServiceURL`:** Optional for skills-only validation per `submission.md`; add HTTPS URLs if the portal requests them.
 - [ ] **`publication.release_notes`:** Review and update the release notes string in `scripts/build-openai-package.mjs` if needed.

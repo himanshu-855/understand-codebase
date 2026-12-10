@@ -3,7 +3,7 @@
 Apply these settings in GitHub repository settings for `himanshu-855/understand-codebase`:
 
 - **Description:** `Interactive knowledge graph plugin for AI coding tools`
-- **Website:** `https://github.com/himanshu-855/understand-codebase#readme`
+- **Website:** `https://understand-codebase.in`
 - **Topics:** `knowledge-graph`, `codebase-analysis`, `tree-sitter`, `mcp`, `ai-coding-tools`, `developer-tools`
 - **Features:**
   - Enable **Issues**

@@ -90,20 +90,31 @@ describe("OpenAI plugin ZIP packaging", () => {
     });
     expect(valCodex.status, valCodex.stderr).toBe(0);
 
-    // Unzip agent ZIP into an isolated empty folder with no repo present and run scan, batch, merge, validate
-    const extracted = makeTempDir("uc-openai-unzip-");
+    // Unzip agent ZIP into an isolated empty folder (with space) with no repo present
+    // and run exact commands from built SKILL.md from inside a separate project folder
+    const extracted = makeTempDir("uc openai unzip ");
     unzipToDir(agentZip, extracted);
 
-    const sampleCopy = makeTempDir("uc-openai-sample-");
+    const sampleCopy = makeTempDir("uc openai sample ");
     fs.cpSync(tsSample, sampleCopy, { recursive: true });
 
-    const skillDir = path.join(extracted, "skills", "codebase");
-    execFileSync(process.execPath, [path.join(skillDir, "scan.mjs"), sampleCopy], {
-      encoding: "utf8",
-    });
-    execFileSync(process.execPath, [path.join(skillDir, "batch.mjs"), sampleCopy], {
-      encoding: "utf8",
-    });
+    const codebaseSkillDir = path.join(extracted, "skills", "codebase");
+    const codebaseSkillMd = fs.readFileSync(path.join(codebaseSkillDir, "SKILL.md"), "utf8");
+    expect(codebaseSkillMd).toContain("## Locate this skill");
+    expect(codebaseSkillMd).toContain('"<SKILL_DIR>/preflight.mjs"');
+    expect(codebaseSkillMd).toContain('"<SKILL_DIR>/scan.mjs"');
+    expect(codebaseSkillMd).toContain('"<SKILL_DIR>/agents/file-analyzer.md"');
+    expect(codebaseSkillMd).not.toMatch(/\.\/[^\s"`)]+\.mjs\b|\.\/agents\//);
+
+    const runFromProject = (scriptPath: string, extraArgs: string[] = []) =>
+      execFileSync(process.execPath, [scriptPath, ...extraArgs], {
+        cwd: sampleCopy,
+        encoding: "utf8",
+      });
+
+    runFromProject(path.join(codebaseSkillDir, "preflight.mjs"), [sampleCopy]);
+    runFromProject(path.join(codebaseSkillDir, "scan.mjs"), [sampleCopy]);
+    runFromProject(path.join(codebaseSkillDir, "batch.mjs"), [sampleCopy]);
 
     const batchesJson = JSON.parse(
       fs.readFileSync(path.join(sampleCopy, ".uc", "intermediate", "batches.json"), "utf8")
@@ -125,16 +136,26 @@ describe("OpenAI plugin ZIP packaging", () => {
       );
     }
 
-    execFileSync(process.execPath, [path.join(skillDir, "merge.mjs"), sampleCopy], {
-      encoding: "utf8",
-    });
-    execFileSync(process.execPath, [path.join(skillDir, "validate.mjs"), sampleCopy], {
-      encoding: "utf8",
-    });
+    runFromProject(path.join(codebaseSkillDir, "merge.mjs"), [sampleCopy]);
+    runFromProject(path.join(codebaseSkillDir, "validate.mjs"), [sampleCopy]);
 
     const graph = JSON.parse(
       fs.readFileSync(path.join(sampleCopy, ".uc", "knowledge-graph.json"), "utf8")
     ) as { nodes: unknown[] };
     expect(graph.nodes.length).toBeGreaterThan(0);
+
+    // Verify codebase-chat query.mjs from project folder
+    const chatSkillDir = path.join(extracted, "skills", "codebase-chat");
+    const chatOut = runFromProject(path.join(chatSkillDir, "query.mjs"), [sampleCopy, "greet"]);
+    expect(chatOut).toContain("greet");
+
+    // Verify codebase-dashboard server.mjs starts and stops cleanly from project folder
+    const dashSkillDir = path.join(extracted, "skills", "codebase-dashboard");
+    try {
+      const dashOut = runFromProject(path.join(dashSkillDir, "server.mjs"), [sampleCopy, "--port", "4188"]);
+      expect(dashOut).toContain("http://127.0.0.1:");
+    } finally {
+      runFromProject(path.join(dashSkillDir, "server.mjs"), [sampleCopy, "--stop"]);
+    }
   }, 60000);
 });

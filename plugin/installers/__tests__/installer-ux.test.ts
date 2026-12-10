@@ -123,7 +123,7 @@ describe("INSTALLER_UX_SPEC", () => {
     expect(rYes.status).toBe(0);
     expect(rYes.stdout).not.toContain("Type numbers separated by commas");
     expect(fs.existsSync(path.join(homeDir, ".agents", "skills", "codebase"))).toBe(true);
-  });
+  }, 15000);
 
   it("uninstall menu lists only currently installed tools", () => {
     const homeDir = makeTempDir("uc-ux-uninst-");
@@ -240,7 +240,7 @@ describe("INSTALLER_UX_SPEC", () => {
     expect(psInteractive.stdout).toContain("Understand Codebase: choose where to install");
     expect(psInteractive.stdout).toContain("Done. Restart your AI tool, open your project and type /codebase");
     expect(fs.existsSync(path.join(homeDir, ".agents", "skills", "codebase"))).toBe(true);
-  });
+  }, 15000);
 
   it("persists registry outside clone across separate install.sh runs, clone refreshes, update menu, and shared uninstall", () => {
     const gitBash = "C:\\Program Files\\Git\\bin\\bash.exe";

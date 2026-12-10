@@ -241,6 +241,12 @@ export function validateOpenAiPackage(zipPath, expectedFormat = "auto") {
     if (!/^name:\s*\S+/m.test(fmMatch[1]) || !/^description:\s*\S+/m.test(fmMatch[1])) {
       errors.push(`${key} YAML frontmatter must include name and description.`);
     }
+    if (!content.includes("## Locate this skill") || !content.includes("<SKILL_DIR>")) {
+      errors.push(`${key} must include the 'Locate this skill' section with <SKILL_DIR>.`);
+    }
+    if (/\.\/[^\s"`)]+\.mjs\b|\.\/agents\//.test(content)) {
+      errors.push(`${key} contains bare relative './*.mjs' or './agents/' path; must use <SKILL_DIR>.`);
+    }
     if (/[A-Za-z]:\\|\/Users\/|\/home\/|\.\.\/(?!(?:codebase|wasm|dashboard))/.test(content)) {
       errors.push(`${key} contains forbidden absolute path or invalid .. traversal.`);
     }
