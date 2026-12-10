@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import HeroMap from "./components/HeroMap";
 import Demo from "./components/Demo";
@@ -114,8 +114,11 @@ export default function App() {
       <main id="top" tabIndex={-1}>
         <section className="wrap pb-6 pt-14 sm:pt-20">
           <h1 className="max-w-[16ch] text-[clamp(2.6rem,7.4vw,5.6rem)] font-bold leading-[0.98]">
-            {"See how your codebase fits together".split(" ").map((word, i) => (
-              <motion.span key={i} className="mr-[0.24em] inline-block" initial={{ opacity: 0, y: "0.5em" }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08, duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>{word}</motion.span>
+            {"See how your codebase fits together".split(" ").map((word, i, all) => (
+              <Fragment key={i}>
+              <motion.span className="inline-block" initial={{ opacity: 0, y: "0.5em" }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08, duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>{word}</motion.span>
+              {i < all.length - 1 ? " " : null}
+              </Fragment>
             ))}
           </h1>
           <p className="lead text-lg">Understand Codebase turns any project into an interactive map with plain-language explanations, so a new teammate knows where to start.</p>

@@ -19,4 +19,10 @@ Usage:
 node "${CLAUDE_PLUGIN_ROOT}/skills/codebase-dashboard/server.mjs" "<path>"
 ```
 
+   If your host's command runner terminates detached child processes when a command exits (for example, Windows Job Object sandboxes), run it with `--foreground` as a background/daemon task instead:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/skills/codebase-dashboard/server.mjs" "<path>" --foreground
+```
+
 2. Print the tokenized `http://127.0.0.1:<port>/?token=<token>` URL for the user.

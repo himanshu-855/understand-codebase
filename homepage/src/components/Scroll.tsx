@@ -53,7 +53,7 @@ export function Pipeline({ steps }: { steps: { title: string; text: string }[] }
         return (
           <li key={s.title} className="relative flex gap-4 md:block md:text-center">
             <span className={`grid size-10 shrink-0 place-items-center rounded-full border-2 font-display font-semibold transition-all duration-300 md:mx-auto ${on ? "scale-110 border-gold bg-gold text-ink" : "border-line bg-ink text-soft"}`}>{i + 1}</span>
-            <div className={`transition-opacity duration-300 ${on ? "" : "opacity-45"}`}>
+            <div className={`transition-opacity duration-300 ${on ? "" : "opacity-80"}`}>
               <h3 className="text-lg font-semibold md:mt-4">{s.title}</h3>
               <p className="mt-1 text-sm text-soft">{s.text}</p>
             </div>
