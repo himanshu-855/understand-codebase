@@ -4,7 +4,7 @@ import { REPO_URL } from "../content";
 const COLUMNS = [
   { title: "Product", links: [["Demo", "#demo"], ["Commands", "#commands"], ["How it works", "#how"], ["Install", "#install"]] },
   { title: "Resources", links: [["Supported languages", "#reads"], ["Questions", "#faq"], ["Source code", REPO_URL], ["Report a problem", `${REPO_URL}/issues`]] },
-  { title: "Legal", links: [["License", `${REPO_URL}/blob/main/LICENSE`], ["Third-party notices", `${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md`], ["Privacy", "#privacy"]] },
+  { title: "Legal", links: [["License", `${REPO_URL}/blob/main/LICENSE`], ["Third-party notices", `${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md`], ["Privacy policy", "/privacy/"], ["Terms of service", "/terms/"]] },
 ];
 
 export default function Footer() {
