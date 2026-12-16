@@ -35,7 +35,7 @@ jobs:
         run: pnpm --filter @understand-codebase/homepage exec playwright install --with-deps chromium
       - name: Build site
         run: pnpm --filter @understand-codebase/homepage run build:seo
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v3
         with:
           path: homepage/dist
